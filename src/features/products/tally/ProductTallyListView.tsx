@@ -10,6 +10,9 @@ import {
   useUpdateProductMutation,
 } from "../api/productsApi";
 import { useGetInventoryItemsQuery } from "@/features/inventory/api/inventoryApi";
+import { useGetOrganizationFeaturesQuery } from "@/features/organization-features/api/organizationFeaturesApi";
+import { isFeatureEnabled } from "@/config/featureGating";
+import { useAppSelector } from "@/lib/hook";
 import type { Product, ProductRequest } from "../types/product.types";
 
 type Screen = "list" | "alter" | "delete";
@@ -53,6 +56,14 @@ export const productFields: FieldDef[] = [
 
 export function ProductTallyListView() {
   const router = useRouter();
+  const user = useAppSelector((state) => state.auth.user);
+  const { data: featuresData } = useGetOrganizationFeaturesQuery(undefined, {
+    skip: !user || Boolean(user.platformAdmin),
+  });
+  const deletionEnabled = isFeatureEnabled(
+    featuresData?.data?.enabledFeatures,
+    "product_deletion"
+  );
   const { data, isLoading } = useGetProductsQuery({ page: 0, size: 300 });
   const { data: inventoryPage } = useGetInventoryItemsQuery({
     page: 0,
@@ -138,7 +149,10 @@ export function ProductTallyListView() {
   };
 
   const confirmDelete = async () => {
-    if (!editingItem) return;
+    if (!deletionEnabled || !editingItem) {
+      setShowDelete(false);
+      return;
+    }
     try {
       await deleteProduct(editingItem.id).unwrap();
       toast.success("Product deleted");
@@ -204,7 +218,7 @@ export function ProductTallyListView() {
         if (event.key.toLowerCase() === "d") {
           event.preventDefault();
           event.stopImmediatePropagation();
-          if (editingItem) setShowDelete(true);
+          if (deletionEnabled && editingItem) setShowDelete(true);
           return;
         }
         if (event.key.toLowerCase() === "o") {
@@ -276,7 +290,7 @@ export function ProductTallyListView() {
         if (event.key.toLowerCase() === "d") {
           event.preventDefault();
           const item = items[activeIndex];
-          if (item) {
+          if (deletionEnabled && item) {
             setEditingItem(item);
             setShowDelete(true);
           }
@@ -298,7 +312,7 @@ export function ProductTallyListView() {
 
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [screen, selectedIndex, items, showDelete, editingItem, formDraft, editMode]);
+  }, [screen, selectedIndex, items, showDelete, editingItem, formDraft, editMode, deletionEnabled]);
 
   const renderField = (field: FieldDef, index: number) => {
     const value = (formDraft[field.key as string] as string) ?? "";
@@ -400,7 +414,7 @@ export function ProductTallyListView() {
             A: Accept
           </button>
           <span className="border-r border-[#0F766E] px-2 py-1 text-slate-600">
-            D: Delete
+            {deletionEnabled ? "D: Delete" : ""}
           </span>
           <button
             type="button"
@@ -515,7 +529,7 @@ export function ProductTallyListView() {
           Enter: Alter
         </button>
         <span className="border-r border-[#0F766E] px-2 py-1 text-slate-600">
-          D: Delete
+          {deletionEnabled ? "D: Delete" : ""}
         </span>
         <button
           type="button"
@@ -526,7 +540,7 @@ export function ProductTallyListView() {
         </button>
       </div>
 
-      {showDelete && editingItem && (
+      {deletionEnabled && showDelete && editingItem && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/10">
           <div className="w-72 border-2 border-[#0F766E] bg-[#FEFCE8] shadow-lg">
             <div className="bg-[#0F172A] px-2 py-1 text-center font-bold text-white">

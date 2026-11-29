@@ -11,6 +11,9 @@ import {
 } from "../api/customerApi";
 import { TallyMasterList } from "@/components/layout/TallyMasterList";
 import type { CustomerRequest } from "../types/customer.types";
+import { useAppSelector } from "@/lib/hook";
+import { isFeatureEnabled } from "@/config/featureGating";
+import { useGetOrganizationFeaturesQuery } from "@/features/organization-features/api/organizationFeaturesApi";
 
 export function CustomerTallyView({
   initialScreen = "list",
@@ -18,6 +21,14 @@ export function CustomerTallyView({
   initialScreen?: "list" | "create" | "alter";
 }) {
   const router = useRouter();
+  const user = useAppSelector((state) => state.auth.user);
+  const { data: featuresData } = useGetOrganizationFeaturesQuery(undefined, {
+    skip: !user || Boolean(user.platformAdmin),
+  });
+  const deletionEnabled = isFeatureEnabled(
+    featuresData?.data?.enabledFeatures,
+    "customer_deletion"
+  );
   const { data, isLoading } = useGetCustomersQuery({
     page: 0,
     size: 300,
@@ -79,6 +90,7 @@ export function CustomerTallyView({
       onCreateItem={(data) => createCustomer(data as CustomerRequest).unwrap()}
       onUpdateItem={(id, data) => updateCustomer({ id, body: data as CustomerRequest }).unwrap()}
       onDeleteItem={(id) => deleteCustomer(id).unwrap()}
+      canDelete={deletionEnabled}
       isCreating={createCustomerState.isLoading}
       isUpdating={updateCustomerState.isLoading}
       suggestedCode={suggestedCode}

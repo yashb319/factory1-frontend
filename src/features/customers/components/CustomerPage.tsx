@@ -21,8 +21,19 @@ import { CustomerFilters } from "./CustomerFilters";
 import { CustomerFormDialog } from "./CustomerFormDialog";
 import { CustomerTable } from "./CustomerTable";
 import { useRuntimePermissions } from "@/features/partner-saas/runtime/permissions";
+import { useAppSelector } from "@/lib/hook";
+import { isFeatureEnabled } from "@/config/featureGating";
+import { useGetOrganizationFeaturesQuery } from "@/features/organization-features/api/organizationFeaturesApi";
 export function CustomerPage() {
   const { contextual, can } = useRuntimePermissions();
+  const user = useAppSelector((state) => state.auth.user);
+  const { data: featuresData } = useGetOrganizationFeaturesQuery(undefined, {
+    skip: contextual || !user || Boolean(user.platformAdmin),
+  });
+  const deletionEnabled = isFeatureEnabled(
+    featuresData?.data?.enabledFeatures,
+    "customer_deletion"
+  );
   const [filters, setFilters] = useState<CustomerSearchParams>({
     page: 0,
     size: 10,
@@ -58,12 +69,13 @@ export function CustomerPage() {
   };
 
   const openDelete = (customer: Customer) => {
+    if (!deletionEnabled) return;
     setSelectedCustomer(customer);
     setConfirmOpen(true);
   };
 
   const handleDelete = async () => {
-    if (!selectedCustomer) return;
+    if (!deletionEnabled || !selectedCustomer) return;
 
     try {
       await deleteCustomer(selectedCustomer.id).unwrap();
@@ -150,6 +162,7 @@ export function CustomerPage() {
           }
           onEdit={openEdit}
           onDelete={openDelete}
+          canDelete={deletionEnabled}
         />
       )}
 
@@ -164,7 +177,7 @@ export function CustomerPage() {
         onClose={() => setBulkOpen(false)}
       /> : null}
 
-      <CustomerConfirmDialog
+      {deletionEnabled ? <CustomerConfirmDialog
         open={confirmOpen}
         title="Disable customer?"
         description={
@@ -175,7 +188,7 @@ export function CustomerPage() {
         loading={deleteState.isLoading}
         onCancel={() => setConfirmOpen(false)}
         onConfirm={handleDelete}
-      />
+      /> : null}
     </div>
   );
 }

@@ -18,8 +18,19 @@ import { SupplierFilters } from "./SupplierFilters";
 import { SupplierFormDialog } from "./SupplierFormDialog";
 import { SupplierTable } from "./SupplierTable";
 import { useRuntimePermissions } from "@/features/partner-saas/runtime/permissions";
+import { useAppSelector } from "@/lib/hook";
+import { isFeatureEnabled } from "@/config/featureGating";
+import { useGetOrganizationFeaturesQuery } from "@/features/organization-features/api/organizationFeaturesApi";
 export function SupplierPage() {
   const { contextual, can } = useRuntimePermissions();
+  const user = useAppSelector((state) => state.auth.user);
+  const { data: featuresData } = useGetOrganizationFeaturesQuery(undefined, {
+    skip: contextual || !user || Boolean(user.platformAdmin),
+  });
+  const deletionEnabled = isFeatureEnabled(
+    featuresData?.data?.enabledFeatures,
+    "supplier_deletion"
+  );
   const [filters, setFilters] = useState<SupplierSearchParams>({
     page: 0,
     size: 10,
@@ -51,12 +62,13 @@ export function SupplierPage() {
   };
 
   const openDelete = (supplier: Supplier) => {
+    if (!deletionEnabled) return;
     setSelectedSupplier(supplier);
     setConfirmOpen(true);
   };
 
   const handleDelete = async () => {
-    if (!selectedSupplier) return;
+    if (!deletionEnabled || !selectedSupplier) return;
 
     try {
       await deleteSupplier(selectedSupplier.id).unwrap();
@@ -134,6 +146,7 @@ export function SupplierPage() {
           onPageChange={(page) => setFilters((prev) => ({ ...prev, page }))}
           onEdit={openEdit}
           onDelete={openDelete}
+          canDelete={deletionEnabled}
         />
       )}
 
@@ -148,7 +161,7 @@ export function SupplierPage() {
         onClose={() => setBulkOpen(false)}
       /> : null}
 
-      <SupplierConfirmDialog
+      {deletionEnabled ? <SupplierConfirmDialog
         open={confirmOpen}
         title="Disable supplier?"
         description={
@@ -159,7 +172,7 @@ export function SupplierPage() {
         loading={deleteState.isLoading}
         onCancel={() => setConfirmOpen(false)}
         onConfirm={handleDelete}
-      />
+      /> : null}
     </div>
   );
 }

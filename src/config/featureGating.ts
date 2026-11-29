@@ -11,6 +11,9 @@ export const FEATURE_KEYS = [
   "payroll",
   "ai_assistant",
   "product_costing",
+  "customer_deletion",
+  "supplier_deletion",
+  "product_deletion",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -28,6 +31,9 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
   payroll: "Payroll",
   ai_assistant: "AI Assistant",
   product_costing: "Product Costing",
+  customer_deletion: "Customer Deletion",
+  supplier_deletion: "Supplier Deletion",
+  product_deletion: "Product Deletion",
 };
 
 export const FEATURE_DEPENDENCIES: Partial<

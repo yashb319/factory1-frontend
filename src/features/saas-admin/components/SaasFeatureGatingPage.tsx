@@ -73,6 +73,12 @@ type PendingToggle = {
   nextEnabled: boolean;
 };
 
+const FEATURE_DESCRIPTION_FALLBACKS: Partial<Record<FeatureKey, string>> = {
+  customer_deletion: "Allow organization users to disable customer records.",
+  supplier_deletion: "Allow organization users to disable supplier records.",
+  product_deletion: "Allow organization users to deactivate product records.",
+};
+
 export function SaasFeatureGatingPage() {
   const user = useAppSelector((state) => state.auth.user);
   const skip = !user?.platformAdmin;
@@ -733,7 +739,11 @@ function featureDescription(
     );
   }
 
-  return catalogByKey.get(key)?.description ?? "No description available.";
+  return (
+    catalogByKey.get(key)?.description ??
+    FEATURE_DESCRIPTION_FALLBACKS[key as FeatureKey] ??
+    "No description available."
+  );
 }
 
 function formatDateTime(value: string) {
