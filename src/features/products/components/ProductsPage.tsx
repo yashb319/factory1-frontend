@@ -49,6 +49,7 @@ import {
 } from "../utils/costingAccess";
 import { getErrorMessage } from "@/lib/apiError";
 import { useGetOrganizationFeaturesQuery } from "@/features/organization-features/api/organizationFeaturesApi";
+import { isFeatureEnabled } from "@/config/featureGating";
 import {
   useCreateCostingPolicyVersionMutation,
   useFreezeProductCostingMutation,
@@ -82,6 +83,10 @@ export function ProductsPage() {
   const profitAdvisorEnabled = canUseProfitAdvisor(
     user,
     featuresData?.data?.enabledFeatures
+  );
+  const deletionEnabled = isFeatureEnabled(
+    featuresData?.data?.enabledFeatures,
+    "product_deletion"
   );
   const showCosting = canManageCosting && costingEnabled;
   const requestedView = searchParams.get("view");
@@ -252,7 +257,7 @@ export function ProductsPage() {
   };
 
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deletionEnabled || !deleteTarget) return;
 
     try {
       await deleteProduct(deleteTarget.id).unwrap();
@@ -578,11 +583,13 @@ export function ProductsPage() {
                                       >
                                         Edit product
                                       </DropdownMenuItem>
-                                      <DropdownMenuItem
-                                        onClick={() => setDeleteTarget(product)}
-                                      >
-                                        Delete product
-                                      </DropdownMenuItem>
+                                      {deletionEnabled ? (
+                                        <DropdownMenuItem
+                                          onClick={() => setDeleteTarget(product)}
+                                        >
+                                          Delete product
+                                        </DropdownMenuItem>
+                                      ) : null}
                                     </>
                                   ) : null}
                                 </DropdownMenuContent>
@@ -732,7 +739,7 @@ export function ProductsPage() {
       />
 
       <AlertDialog
-        open={Boolean(deleteTarget)}
+        open={deletionEnabled && Boolean(deleteTarget)}
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null);
         }}

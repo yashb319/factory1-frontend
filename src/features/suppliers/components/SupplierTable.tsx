@@ -14,6 +14,7 @@ type Props = {
   onPageChange: (page: number) => void;
   onEdit: (supplier: Supplier) => void;
   onDelete: (supplier: Supplier) => void;
+  canDelete: boolean;
 };
 
 export function SupplierTable({
@@ -24,6 +25,7 @@ export function SupplierTable({
   onPageChange,
   onEdit,
   onDelete,
+  canDelete,
 }: Props) {
   const { can } = useRuntimePermissions();
   return (
@@ -98,7 +100,7 @@ export function SupplierTable({
                       <Button size="sm" variant="outline" disabled={!can("PUT", `/api/suppliers/${supplier.id}`)} onClick={() => onEdit(supplier)}>
                         Edit
                       </Button>
-                      <Button size="sm" variant="ghost" disabled={!can("DELETE", `/api/suppliers/${supplier.id}`)} onClick={() => onDelete(supplier)}>
+                      <Button size="sm" variant="ghost" disabled={!canDelete || !can("DELETE", `/api/suppliers/${supplier.id}`)} onClick={() => onDelete(supplier)}>
                         Disable
                       </Button>
                     </div>

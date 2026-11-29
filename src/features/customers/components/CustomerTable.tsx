@@ -14,6 +14,7 @@ type Props = {
   onPageChange: (page: number) => void;
   onEdit: (customer: Customer) => void;
   onDelete: (customer: Customer) => void;
+  canDelete: boolean;
 };
 
 export function CustomerTable({
@@ -24,6 +25,7 @@ export function CustomerTable({
   onPageChange,
   onEdit,
   onDelete,
+  canDelete,
 }: Props) {
   const { can } = useRuntimePermissions();
   return (
@@ -122,7 +124,7 @@ export function CustomerTable({
                         size="sm"
                         variant="ghost"
                         onClick={() => onDelete(customer)}
-                        disabled={!can("DELETE", `/api/customers/${customer.id}`)}
+                        disabled={!canDelete || !can("DELETE", `/api/customers/${customer.id}`)}
                       >
                         Disable
                       </Button>

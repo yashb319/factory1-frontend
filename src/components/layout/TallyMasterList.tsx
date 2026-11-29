@@ -40,6 +40,7 @@ export type TallyMasterListProps<T extends { id: string }> = {
   onCreateItem: (data: Record<string, unknown>) => Promise<unknown>;
   onUpdateItem: (id: string, data: Record<string, unknown>) => Promise<unknown>;
   onDeleteItem: (id: string) => Promise<unknown>;
+  canDelete?: boolean;
   isCreating: boolean;
   isUpdating: boolean;
   onBack: () => void;
@@ -63,6 +64,7 @@ export function TallyMasterList<T extends { id: string }>({
   onCreateItem,
   onUpdateItem,
   onDeleteItem,
+  canDelete = true,
   isCreating,
   isUpdating,
   onBack,
@@ -168,7 +170,10 @@ export function TallyMasterList<T extends { id: string }>({
   };
 
   const confirmDelete = async () => {
-    if (!editingItem) return;
+    if (!canDelete || !editingItem) {
+      setShowDeletePrompt(false);
+      return;
+    }
     try {
       await onDeleteItem(editingItem.id);
       toast.success(`${title.replace(/s$/, "")} deleted`);
@@ -300,7 +305,7 @@ export function TallyMasterList<T extends { id: string }>({
         if (event.key.toLowerCase() === "d") {
           event.preventDefault();
           const item = sorted[selectedIndex];
-          if (item) {
+          if (canDelete && item) {
             setEditingItem(item);
             setShowDeletePrompt(true);
           }
@@ -326,6 +331,7 @@ export function TallyMasterList<T extends { id: string }>({
     formDraft,
     showQuitPrompt,
     showDeletePrompt,
+    canDelete,
   ]);
 
   if (screen === "create" || screen === "alter") {
@@ -437,7 +443,7 @@ export function TallyMasterList<T extends { id: string }>({
             A: Accept
           </button>
           <span className="border-r border-[#0F766E] px-2 py-1 text-slate-600">
-            D: Delete
+            {canDelete ? "D: Delete" : ""}
           </span>
           <button
             type="button"
@@ -568,7 +574,7 @@ export function TallyMasterList<T extends { id: string }>({
           Enter: Alter
         </button>
         <span className="border-r border-[#0F766E] px-2 py-1 text-slate-600">
-          D: Delete
+          {canDelete ? "D: Delete" : ""}
         </span>
         <button
           type="button"
@@ -612,7 +618,7 @@ export function TallyMasterList<T extends { id: string }>({
         </div>
       )}
 
-      {showDeletePrompt && editingItem && (
+      {canDelete && showDeletePrompt && editingItem && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/10">
           <div className="w-72 border-2 border-[#0F766E] bg-[#FEFCE8] shadow-lg">
             <div className="bg-[#0F172A] px-2 py-1 text-center font-bold text-white">

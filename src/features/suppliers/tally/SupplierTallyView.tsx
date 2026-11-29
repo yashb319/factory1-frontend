@@ -11,6 +11,9 @@ import {
 } from "../api/supplierApi";
 import { TallyMasterList } from "@/components/layout/TallyMasterList";
 import type { SupplierRequest } from "../types/supplier.types";
+import { useAppSelector } from "@/lib/hook";
+import { isFeatureEnabled } from "@/config/featureGating";
+import { useGetOrganizationFeaturesQuery } from "@/features/organization-features/api/organizationFeaturesApi";
 
 export function SupplierTallyView({
   initialScreen = "list",
@@ -18,6 +21,14 @@ export function SupplierTallyView({
   initialScreen?: "list" | "create" | "alter";
 }) {
   const router = useRouter();
+  const user = useAppSelector((state) => state.auth.user);
+  const { data: featuresData } = useGetOrganizationFeaturesQuery(undefined, {
+    skip: !user || Boolean(user.platformAdmin),
+  });
+  const deletionEnabled = isFeatureEnabled(
+    featuresData?.data?.enabledFeatures,
+    "supplier_deletion"
+  );
   const { data, isLoading } = useGetSuppliersQuery({
     page: 0,
     size: 300,
@@ -78,6 +89,7 @@ export function SupplierTallyView({
       onCreateItem={(data) => createSupplier(data as SupplierRequest).unwrap()}
       onUpdateItem={(id, data) => updateSupplier({ id, body: data as SupplierRequest }).unwrap()}
       onDeleteItem={(id) => deleteSupplier(id).unwrap()}
+      canDelete={deletionEnabled}
       isCreating={createSupplierState.isLoading}
       isUpdating={updateSupplierState.isLoading}
       suggestedCode={suggestedCode}
