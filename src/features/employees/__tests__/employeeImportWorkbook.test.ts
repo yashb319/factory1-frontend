@@ -12,9 +12,11 @@ import {
   getUnmappedGenderSourceValues,
   isValidMobileNumber,
   mapSalaryFieldsForImport,
+  mapLeaveUsageForImport,
   mapSourceRow,
   maskSensitiveFields,
   normalizeMappedGenderValues,
+  normalizeLeaveUsageDays,
   normalizeIndianMobile,
   normalizeGenderSourceLabel,
   readSheetMatrix,
@@ -24,6 +26,7 @@ import {
   SALARY_TYPE_FIXED_PREFIX,
   SalarySelection,
   suggestSheetName,
+  suggestLeaveUsageDaysColumn,
   toEmployeeImportRowInput,
   unsafeIdentifierFields,
 } from "../utils/employeeImportWorkbook";
@@ -106,6 +109,7 @@ describe("employee import workbook parsing", () => {
       rateColumn: "",
       typeSource: "",
     });
+
     expect(unselected.salaryRate).toBeUndefined();
     expect(unselected.salaryType).toBeUndefined();
 
@@ -122,6 +126,50 @@ describe("employee import workbook parsing", () => {
     });
     expect(notInFile.salaryRate).toBeUndefined();
     expect(notInFile.salaryType).toBeUndefined();
+  });
+
+  it("suggests Total Lvs for leave usage without mapping unrelated day totals", () => {
+    expect(suggestLeaveUsageDaysColumn(["Total Days", "Wk Off", "Total Lvs"])).toBe(
+      "Total Lvs"
+    );
+    expect(suggestLeaveUsageDaysColumn(["Total Days", "Wk Off", "Holiday"])).toBe(
+      ""
+    );
+  });
+
+  it("maps optional leave usage values and preserves explicit zero", () => {
+    expect(
+      mapLeaveUsageForImport(
+        { "Total Lvs": 1.5, "Leave Type": " Earned Leave " },
+        { daysColumn: "Total Lvs", typeColumn: "Leave Type" }
+      )
+    ).toEqual({ leaveUsageDays: "1.5", leaveType: "Earned Leave" });
+    expect(
+      mapLeaveUsageForImport(
+        { "Total Lvs": 0, "Leave Type": "Casual Leave" },
+        { daysColumn: "Total Lvs", typeColumn: "Leave Type" }
+      )
+    ).toEqual({ leaveUsageDays: "0", leaveType: "Casual Leave" });
+    expect(normalizeLeaveUsageDays("1,000.25")).toBe("1000.25");
+    expect(normalizeLeaveUsageDays("1,5")).toBe("1,5");
+    expect(
+      mapLeaveUsageForImport(
+        { "Total Lvs": "", "Leave Type": "Earned Leave" },
+        { daysColumn: "Total Lvs", typeColumn: "Leave Type" }
+      )
+    ).toEqual({ leaveUsageDays: "" });
+    expect(
+      mapLeaveUsageForImport(
+        { "Total Lvs": 2 },
+        { daysColumn: "Total Lvs", typeColumn: "" }
+      )
+    ).toEqual({ leaveUsageDays: "2" });
+    expect(
+      mapLeaveUsageForImport(
+        { "Total Lvs": 2 },
+        { daysColumn: "", typeColumn: "" }
+      )
+    ).toEqual({});
   });
 
   it("reads salary type from a chosen column", () => {

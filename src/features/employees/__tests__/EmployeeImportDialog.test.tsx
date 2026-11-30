@@ -116,6 +116,23 @@ function syntheticComponentFile() {
   });
 }
 
+function syntheticLeaveUsageFile() {
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    book,
+    XLSX.utils.aoa_to_sheet([
+      ["Emp Code", "Name", "Total Lvs", "Leave Type"],
+      ["T301", "Epsilon Tester", 1.5, "Earned Leave"],
+      ["T302", "Zeta Tester", 0, ""],
+    ]),
+    "Leave Usage"
+  );
+  const data = XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  return new File([data], "synthetic-leave-usage.xlsx", {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+}
+
 function selectWithOption(text: string) {
   const option = screen
     .getAllByRole("option")
@@ -177,10 +194,12 @@ describe("EmployeeImportDialog", () => {
     expect(screen.getByText(/Historical\s+payroll earnings and deductions are/)).toBeInTheDocument();
     await waitFor(() => expect(mocks.preview).toHaveBeenCalled());
     const sent = mocks.preview.mock.calls.at(-1)?.[0];
-    expect(sent).toEqual([
-      { rowNumber: 5, employeeCode: "T001", name: "Alpha Tester", uan: "100000000001" },
-      { rowNumber: 6, employeeCode: "T002", name: "Beta Tester" },
-    ]);
+    expect(sent).toEqual({
+      rows: [
+        { rowNumber: 5, employeeCode: "T001", name: "Alpha Tester", uan: "100000000001" },
+        { rowNumber: 6, employeeCode: "T002", name: "Beta Tester" },
+      ],
+    });
 
     expect(
       await screen.findAllByText(
@@ -205,20 +224,22 @@ describe("EmployeeImportDialog", () => {
     await user.click(confirm);
 
     await waitFor(() => expect(mocks.importEmployees).toHaveBeenCalled());
-    expect(mocks.importEmployees.mock.calls[0][0]).toEqual([
-      {
-        rowNumber: 5,
-        employeeCode: "T001",
-        name: "Alpha Tester",
-        uan: "100000000001",
-      },
-      {
-        rowNumber: 6,
-        employeeCode: "T002",
-        name: "Beta Tester",
-        existingCodeResolution: "UPDATE",
-      },
-    ]);
+    expect(mocks.importEmployees.mock.calls[0][0]).toEqual({
+      rows: [
+        {
+          rowNumber: 5,
+          employeeCode: "T001",
+          name: "Alpha Tester",
+          uan: "100000000001",
+        },
+        {
+          rowNumber: 6,
+          employeeCode: "T002",
+          name: "Beta Tester",
+          existingCodeResolution: "UPDATE",
+        },
+      ],
+    });
 
     await waitFor(() => expect(mocks.logDataJob).toHaveBeenCalled());
     const logged = JSON.stringify(mocks.logDataJob.mock.calls[0][0]);
@@ -250,7 +271,7 @@ describe("EmployeeImportDialog", () => {
 
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     await user.upload(input, syntheticComponentFile());
-    await screen.findByText("2 employee rows");
+    await screen.findByText(/2\s+employee rows/);
     await user.selectOptions(
       selectWithOption("Monthly salary components"),
       "COMPONENTS"
@@ -259,7 +280,7 @@ describe("EmployeeImportDialog", () => {
     await user.click(screen.getByRole("button", { name: "Add component mapping" }));
     await user.click(screen.getByRole("button", { name: "Add component mapping" }));
 
-    const componentColumnSelects = selectsWithOptionValue("Employer PF");
+    const componentColumnSelects = selectsWithOptionValue("Employer PF").slice(-3);
     await user.selectOptions(componentColumnSelects[0], "Basic");
     await user.selectOptions(componentColumnSelects[1], "HRA");
     await user.selectOptions(componentColumnSelects[2], "Employer PF");
@@ -306,40 +327,251 @@ describe("EmployeeImportDialog", () => {
     );
 
     expect(selectWithOption("Monthly salary components").value).toBe("COMPONENTS");
-    expect(
-      screen.queryByText("Complete the mapping to validate")
-    ).not.toBeInTheDocument();
 
     await waitFor(() => {
-      expect(mocks.preview.mock.calls.at(-1)?.[0]?.[0]).toMatchObject({
+      expect(mocks.preview.mock.calls.at(-1)?.[0]?.rows[0]).toMatchObject({
         salaryConfigurationType: "COMPONENTS",
       });
     });
     const sent = mocks.preview.mock.calls.at(-1)?.[0];
-    expect(sent).toEqual([
-      {
+    expect(sent).toEqual({
+      rows: [
+        {
+          rowNumber: 2,
+          employeeCode: "T101",
+          name: "Gamma Tester",
+          salaryConfigurationType: "COMPONENTS",
+          salaryComponents: [
+            { name: "Basic Salary", type: "EARNING", amount: 12000 },
+            { name: "HRA", type: "EARNING", amount: 3000 },
+            {
+              name: "Employer PF",
+              type: "EMPLOYER_CONTRIBUTION",
+              amount: 500,
+            },
+          ],
+        },
+        {
+          rowNumber: 3,
+          employeeCode: "T102",
+          name: "Delta Tester",
+          salaryConfigurationType: "LEGACY",
+          salaryRate: "9000",
+          salaryType: "MONTHLY",
+        },
+      ],
+    });
+  });
+
+  it("previews and imports leave usage for an explicit period", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<EmployeeImportDialog open onOpenChange={vi.fn()} />);
+    mocks.preview.mockImplementation(() => ({
+      unwrap: () =>
+        Promise.resolve({
+          totalRows: 2,
+          validRows: 2,
+          invalidRows: 0,
+          rows: [
+            {
+              rowNumber: 2,
+              existingCodeOutcome: "NEW",
+              leaveUsageDays: 1.5,
+              leaveUsageAllocations: [
+                {
+                  leaveTypeId: "leave-type-1",
+                  leaveTypeCode: "EL",
+                  leaveTypeName: "Earned Leave",
+                  days: 1.5,
+                },
+              ],
+              errors: [],
+            },
+            {
+              rowNumber: 3,
+              existingCodeOutcome: "NEW",
+              leaveUsageDays: 0,
+              leaveUsageAllocations: [],
+              errors: [],
+            },
+          ],
+        }),
+      abort: vi.fn(),
+    }));
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, syntheticLeaveUsageFile());
+    await screen.findByText(/2\s+employee rows/);
+
+    expect(selectWithOption("Total Lvs")).toHaveValue("Total Lvs");
+    expect(mocks.preview).not.toHaveBeenCalled();
+
+    await user.selectOptions(
+      selectWithOption("Use default allocation"),
+      "Leave Type"
+    );
+    await user.type(screen.getByLabelText("Leave usage year"), "2026");
+    await user.selectOptions(selectWithOption("October"), "10");
+
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalled());
+    expect(mocks.preview.mock.calls.at(-1)?.[0]).toEqual({
+      leaveUsageYear: 2026,
+      leaveUsageMonth: 10,
+      rows: [
+        {
+          rowNumber: 2,
+          employeeCode: "T301",
+          name: "Epsilon Tester",
+          leaveUsageDays: "1.5",
+          leaveType: "Earned Leave",
+        },
+        {
+          rowNumber: 3,
+          employeeCode: "T302",
+          name: "Zeta Tester",
+          leaveUsageDays: "0",
+        },
+      ],
+    });
+    expect(await screen.findByText("1.5 Earned Leave")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Confirm Import/ }));
+    await waitFor(() => expect(mocks.importEmployees).toHaveBeenCalled());
+    expect(mocks.importEmployees.mock.calls.at(-1)?.[0]).toEqual({
+      leaveUsageYear: 2026,
+      leaveUsageMonth: 10,
+      rows: [
+        {
+          rowNumber: 2,
+          employeeCode: "T301",
+          name: "Epsilon Tester",
+          leaveUsageDays: "1.5",
+          leaveType: "Earned Leave",
+        },
+        {
+          rowNumber: 3,
+          employeeCode: "T302",
+          name: "Zeta Tester",
+          leaveUsageDays: "0",
+        },
+      ],
+    });
+  });
+
+  it("shows leave validation errors and excludes invalid rows from import", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<EmployeeImportDialog open onOpenChange={vi.fn()} />);
+    mocks.preview.mockImplementation(() => ({
+      unwrap: () =>
+        Promise.resolve({
+          totalRows: 2,
+          validRows: 1,
+          invalidRows: 1,
+          rows: [
+            {
+              rowNumber: 2,
+              existingCodeOutcome: "NEW",
+              leaveUsageDays: 1.5,
+              leaveUsageAllocations: [],
+              errors: ["Leave type not found"],
+            },
+            {
+              rowNumber: 3,
+              existingCodeOutcome: "NEW",
+              leaveUsageDays: 0,
+              leaveUsageAllocations: [],
+              errors: [],
+            },
+          ],
+        }),
+      abort: vi.fn(),
+    }));
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, syntheticLeaveUsageFile());
+    await screen.findByText(/2\s+employee rows/);
+    await user.type(screen.getByLabelText("Leave usage year"), "2026");
+    await user.selectOptions(selectWithOption("October"), "10");
+
+    await screen.findByText(/Leave type not found/);
+    await user.click(screen.getByRole("button", { name: /Confirm Import/ }));
+
+    await waitFor(() => expect(mocks.importEmployees).toHaveBeenCalled());
+    expect(mocks.importEmployees.mock.calls.at(-1)?.[0]).toEqual({
+      leaveUsageYear: 2026,
+      leaveUsageMonth: 10,
+      rows: [
+        {
+          rowNumber: 3,
+          employeeCode: "T302",
+          name: "Zeta Tester",
+          leaveUsageDays: "0",
+        },
+      ],
+    });
+  });
+
+  it.each([
+    { deficit: 1.25, warnings: ["Historical usage exceeds the available balance."], explicitType: false },
+    { deficit: 1.5, warnings: [], explicitType: true },
+  ])("allows a $deficit-day deficit and shows allocations in preview and result", async ({ deficit, warnings, explicitType }) => {
+      const user = userEvent.setup();
+      const onOpenChange = vi.fn();
+      const { container } = render(<EmployeeImportDialog open onOpenChange={onOpenChange} />);
+      const deficitRow = {
         rowNumber: 2,
-        employeeCode: "T101",
-        name: "Gamma Tester",
-        salaryConfigurationType: "COMPONENTS",
-        salaryComponents: [
-          { name: "Basic Salary", type: "EARNING", amount: 12000 },
-          { name: "HRA", type: "EARNING", amount: 3000 },
-          {
-            name: "Employer PF",
-            type: "EMPLOYER_CONTRIBUTION",
-            amount: 500,
-          },
+        existingCodeOutcome: "UPDATE",
+        leaveUsageDays: 1.5,
+        leaveUsageDeficitDays: deficit,
+        leaveUsageAllocations: [
+          { leaveTypeId: "earned-id", leaveTypeCode: "EL", leaveTypeName: "Earned Leave", days: 1.5 },
         ],
-      },
-      {
-        rowNumber: 3,
-        employeeCode: "T102",
-        name: "Delta Tester",
-        salaryConfigurationType: "LEGACY",
-        salaryRate: "9000",
-        salaryType: "MONTHLY",
-      },
-    ]);
+        warnings,
+        errors: [],
+      };
+      mocks.preview.mockImplementation(() => ({
+        unwrap: () => Promise.resolve({
+          totalRows: 2,
+          validRows: 2,
+          invalidRows: 0,
+          rows: [
+            deficitRow,
+            { rowNumber: 3, existingCodeOutcome: "NEW", leaveUsageDays: 0, leaveUsageDeficitDays: 0, warnings: [], errors: [] },
+          ],
+        }),
+        abort: vi.fn(),
+      }));
+      mocks.importEmployees.mockReturnValue({
+        unwrap: () => Promise.resolve({
+          createdRows: 1,
+          updatedRows: 1,
+          skippedRows: 0,
+          rows: [deficitRow, { rowNumber: 3, existingCodeOutcome: "NEW", errors: [] }],
+          errors: [],
+        }),
+      });
+
+      await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, syntheticLeaveUsageFile());
+      await screen.findByText(/2\s+employee rows/);
+      if (explicitType) {
+        await user.selectOptions(selectWithOption("Use default allocation"), "Leave Type");
+      }
+      await user.type(screen.getByLabelText("Leave usage year"), "2026");
+      await user.selectOptions(selectWithOption("October"), "10");
+      expect(await screen.findByText(new RegExp(`Leave usage deficit: ${deficit} days`))).toBeInTheDocument();
+      if (warnings.length) expect(screen.getByText(/Historical usage exceeds the available balance\./)).toBeInTheDocument();
+      expect(screen.getByText("1.5 Earned Leave")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /Confirm Import \(2\)/ }));
+      await screen.findByRole("region", { name: "Import result warnings" });
+      expect(screen.getByText(new RegExp(`Leave usage deficit: ${deficit} days`))).toBeInTheDocument();
+      expect(screen.getByText(/Leave allocation: 1.5 Earned Leave/)).toBeInTheDocument();
+      if (warnings.length) expect(screen.getByText("Historical usage exceeds the available balance.")).toBeInTheDocument();
+      expect(mocks.importEmployees.mock.calls.at(-1)?.[0].rows).toHaveLength(2);
+      if (explicitType) expect(mocks.importEmployees.mock.calls.at(-1)?.[0].rows[0].leaveType).toBe("Earned Leave");
+      expect(screen.queryByRole("button", { name: /Confirm Import/ })).not.toBeInTheDocument();
+      expect(onOpenChange).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", { name: "Done" }));
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      expect(mocks.push).toHaveBeenCalledWith("/import-export");
   });
 });

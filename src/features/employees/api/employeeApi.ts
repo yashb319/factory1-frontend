@@ -8,7 +8,7 @@ import {
   UpdateEmployeeRequest,
   EmployeeImportPreviewResponse,
   EmployeeImportResult,
-  EmployeeImportRowInput,
+  EmployeeImportRequest,
   EmployeeInvitationResult,
   EmployeeStatutoryProfileRequest,
   EmployeeStatutoryProfileResponse,
@@ -108,20 +108,20 @@ export const employeeApi = baseApi.injectEndpoints({
 
     previewEmployeeImport: builder.mutation<
       EmployeeImportPreviewResponse,
-      EmployeeImportRowInput[]
+      EmployeeImportRequest
     >({
-      query: (rows) => ({
+      query: (body) => ({
         url: "/api/employees/import/preview",
         method: "POST",
-        body: { rows },
+        body,
       }),
     }),
 
-    importEmployees: builder.mutation<EmployeeImportResult, EmployeeImportRowInput[]>({
-      query: (rows) => ({
+    importEmployees: builder.mutation<EmployeeImportResult, EmployeeImportRequest>({
+      query: (body) => ({
         url: "/api/employees/import",
         method: "POST",
-        body: { rows },
+        body,
       }),
       transformResponse: (response: ApiResponse<EmployeeImportResult>) =>
         response.data,
