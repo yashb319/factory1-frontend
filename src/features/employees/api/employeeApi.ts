@@ -22,8 +22,41 @@ function offboardingResponse(
   return "data" in response ? response.data : response;
 }
 
+function tableViewResponse(
+  response: ApiResponse<{ visibleColumns: string[] | null }> | { visibleColumns: string[] | null }
+) {
+  return "data" in response ? response.data : response;
+}
+
 export const employeeApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getEmployeeTableView: builder.query<
+      { visibleColumns: string[] | null },
+      { userId: string; organizationId: string }
+    >({
+      query: () => "/api/employees/table-view",
+      transformResponse: tableViewResponse,
+    }),
+
+    updateEmployeeTableView: builder.mutation<
+      { visibleColumns: string[] | null },
+      { userId: string; organizationId: string; visibleColumns: string[] }
+    >({
+      query: ({ visibleColumns }) => ({
+        url: "/api/employees/table-view",
+        method: "PUT",
+        body: { visibleColumns },
+      }),
+      transformResponse: tableViewResponse,
+      async onQueryStarted({ userId, organizationId }, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(employeeApi.util.updateQueryData("getEmployeeTableView", { userId, organizationId }, () => data));
+        } catch {
+          // The caller reports the failure and leaves the saved layout unchanged.
+        }
+      },
+    }),
     getEmployees: builder.query<PageResponse<Employee>, EmployeeListParams | void>({
   query: (params) => ({
     url: "/api/employees",
@@ -253,6 +286,8 @@ export const employeeApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetEmployeeTableViewQuery,
+  useUpdateEmployeeTableViewMutation,
   useGetEmployeesQuery,
   useGetEmployeeDesignationsQuery,
   useGetNextEmployeeCodeQuery,

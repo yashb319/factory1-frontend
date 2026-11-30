@@ -21,7 +21,7 @@ function entries(methods: string, path: string, features: string, role: keyof ty
   });
 }
 
-// Frozen against backend 6522bfce, docs/partner-runtime-and-onboarding.md.
+// Reviewed against the backend runtime catalog, docs/partner-runtime-and-onboarding.md.
 // The backend's filtered runtimeRoutes is still required for every operation.
 export const reviewedRoutes: readonly ReviewedRoute[] = [
   ...entries("GET,POST", "/api/inventory/items", "inventory", "M"),
@@ -33,6 +33,7 @@ export const reviewedRoutes: readonly ReviewedRoute[] = [
   ...entries("GET,POST", "/api/employees", "payroll", "M"),
   ...entries("GET", "/api/employees/next-code", "payroll", "M"),
   ...entries("GET", "/api/employees/designations", "payroll", "M"),
+  ...entries("GET,PUT", "/api/employees/table-view", "payroll", "M"),
   ...entries("GET,PUT", "/api/employees/{id}", "payroll", "M"),
   ...entries("DELETE", "/api/employees/{id}", "payroll", "A"),
   ...entries("GET", "/api/attendance", "payroll", "M"),

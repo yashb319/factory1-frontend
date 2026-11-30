@@ -32,6 +32,7 @@ export type TallyMasterField = {
 export type TallyMasterListProps<T extends { id: string }> = {
   title: string;
   subtitle?: string;
+  listActions?: React.ReactNode;
   items: T[];
   columns: TallyMasterColumn<T>[];
   fields: TallyMasterField[];
@@ -56,6 +57,7 @@ export type TallyMasterListProps<T extends { id: string }> = {
 export function TallyMasterList<T extends { id: string }>({
   title,
   subtitle,
+  listActions,
   items,
   columns,
   fields,
@@ -491,6 +493,7 @@ export function TallyMasterList<T extends { id: string }>({
           <div className="text-center text-sm font-bold">{title}</div>
           <div className="mt-1 flex items-center justify-between text-xs">
             <span className="font-normal text-slate-600">{subtitle}</span>
+            {listActions}
             <span className="text-slate-600">
               {sorted.length} item{sorted.length !== 1 ? "s" : ""}
             </span>

@@ -61,7 +61,7 @@ export function AttendanceGeofenceSettings() {
 
   if (!isOwner) return null;
 
-  async function useCurrentLocation() {
+  async function captureCurrentLocation() {
     setLocationState("Requesting your current location...");
 
     try {
@@ -130,7 +130,7 @@ export function AttendanceGeofenceSettings() {
           Employee attendance geofence
         </CardTitle>
         <CardDescription>
-          Set the factory site where employees can check in and check out.
+          Set the company site where employees can check in and check out.
           Location is collected only when an employee performs either punch.
         </CardDescription>
       </CardHeader>
@@ -189,7 +189,7 @@ export function AttendanceGeofenceSettings() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => void useCurrentLocation()}
+                onClick={() => void captureCurrentLocation()}
               >
                 <Crosshair className="h-4 w-4" />
                 Use current location
