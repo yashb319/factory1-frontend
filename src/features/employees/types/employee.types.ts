@@ -260,6 +260,8 @@ export interface EmployeeImportRow {
   statutoryProfile?: EmployeeStatutoryProfileRequest | null;
   leaveUsageDays?: number | null;
   leaveUsageAllocations?: EmployeeImportLeaveUsageAllocation[];
+  leaveUsageDeficitDays?: number | null;
+  warnings?: string[];
   errors: string[];
 }
 

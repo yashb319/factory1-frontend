@@ -47,6 +47,7 @@ import {
   Gender,
   EmployeeImportPreviewResponse,
   EmployeeImportRequest,
+  EmployeeImportRow,
   EmployeeImportRowInput,
   SalaryComponentType,
 } from "../types/employee.types";
@@ -397,6 +398,7 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
   >({});
   const [backendPreview, setBackendPreview] =
     useState<EmployeeImportPreviewResponse | null>(null);
+  const [importWarnings, setImportWarnings] = useState<EmployeeImportRow[] | null>(null);
   const [validationFilter, setValidationFilter] =
     useState<ValidationRowFilter>("ALL");
   const [previewEmployeeImport, previewState] =
@@ -684,6 +686,11 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
         const warnings = [
           ...client.warnings,
           ...salaryWarnings,
+          ...(previewRow?.warnings ?? []),
+          ...(previewRow?.leaveUsageDeficitDays != null &&
+          previewRow.leaveUsageDeficitDays > 0
+            ? [`Leave usage deficit: ${previewRow.leaveUsageDeficitDays} days (negative balance)`]
+            : []),
           ...(conflictMessage ? [conflictMessage] : []),
         ];
 
@@ -769,6 +776,7 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
       return;
     }
 
+    let resultWarnings: EmployeeImportRow[];
     try {
       const rows: EmployeeImportRowInput[] = importableRows.map((row) => {
         const input = toEmployeeImportRowInput(row.mapped, row.rowNumber);
@@ -787,6 +795,10 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
           : {}),
       };
       const result = await importEmployees(request).unwrap();
+      resultWarnings = result.rows.filter(
+        (row) =>
+          (row.leaveUsageDeficitDays ?? 0) > 0 || (row.warnings?.length ?? 0) > 0
+      );
       const outcomeCounts = result.rows.reduce(
         (acc, row) => {
           acc[row.existingCodeOutcome] += 1;
@@ -824,8 +836,12 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
       notes: "Employee import completed after client and server-side preview validation.",
     });
 
-    handleOpenChange(false);
-    router.push("/import-export");
+    if (resultWarnings.length) {
+      setImportWarnings(resultWarnings);
+    } else {
+      handleOpenChange(false);
+      router.push("/import-export");
+    }
   }
 
   async function handleFileSelect(file: File) {
@@ -867,11 +883,15 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
     setRowSalaryModes({});
     setComponentMappings([]);
     setComponentAmountsConfirmed(false);
+    setImportWarnings(null);
     clearPreview();
   }
 
   function handleOpenChange(nextOpen: boolean) {
-    if (!nextOpen) resetImport();
+    if (!nextOpen) {
+      if (importWarnings) router.push("/import-export");
+      resetImport();
+    }
     onOpenChange(nextOpen);
   }
 
@@ -884,7 +904,34 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
 
         <div className="h-[calc(90vh-73px)] overflow-y-auto px-6 py-6">
           <div className="space-y-6">
-            {!workbook && (
+            {importWarnings && (
+              <section className="space-y-4" aria-label="Import result warnings">
+                <h3 className="text-sm font-semibold">Import completed with warnings</h3>
+                <p className="text-sm text-muted-foreground">
+                  Review the import results below. Leave usage deficits represent negative leave balances.
+                </p>
+                {importWarnings.map((row) => (
+                  <div key={row.rowNumber} className="space-y-1 rounded-xl border p-3 text-sm">
+                    <p className="font-medium">Row {row.rowNumber}</p>
+                    {(row.leaveUsageDeficitDays ?? 0) > 0 ? (
+                      <p>Leave usage deficit: {row.leaveUsageDeficitDays} days (negative balance)</p>
+                    ) : null}
+                    {(row.leaveUsageAllocations?.length ?? 0) > 0 ? (
+                      <p>
+                        Leave allocation: {row.leaveUsageAllocations?.map((allocation) =>
+                          `${allocation.days} ${allocation.leaveTypeName}`
+                        ).join(", ")}
+                      </p>
+                    ) : null}
+                    {row.warnings?.map((warning, index) => (
+                      <p key={`${index}-${warning}`}>{warning}</p>
+                    ))}
+                  </div>
+                ))}
+                <Button onClick={() => handleOpenChange(false)}>Done</Button>
+              </section>
+            )}
+            {!workbook && !importWarnings && (
               <div className="space-y-3">
                 <div className="flex justify-end">
                   <Button variant="outline" onClick={downloadTemplate}>
@@ -901,7 +948,7 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
               </div>
             )}
 
-            {workbook && (
+            {workbook && !importWarnings && (
               <>
                 <div className="flex flex-col justify-between gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center">
                   <div className="flex items-center gap-3">

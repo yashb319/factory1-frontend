@@ -473,7 +473,7 @@ describe("EmployeeImportDialog", () => {
               existingCodeOutcome: "NEW",
               leaveUsageDays: 1.5,
               leaveUsageAllocations: [],
-              errors: ["Insufficient leave balance for selected leave type"],
+              errors: ["Leave type not found"],
             },
             {
               rowNumber: 3,
@@ -493,7 +493,7 @@ describe("EmployeeImportDialog", () => {
     await user.type(screen.getByLabelText("Leave usage year"), "2026");
     await user.selectOptions(selectWithOption("October"), "10");
 
-    await screen.findByText(/Insufficient leave balance for selected leave type/);
+    await screen.findByText(/Leave type not found/);
     await user.click(screen.getByRole("button", { name: /Confirm Import/ }));
 
     await waitFor(() => expect(mocks.importEmployees).toHaveBeenCalled());
@@ -509,5 +509,69 @@ describe("EmployeeImportDialog", () => {
         },
       ],
     });
+  });
+
+  it.each([
+    { deficit: 1.25, warnings: ["Historical usage exceeds the available balance."], explicitType: false },
+    { deficit: 1.5, warnings: [], explicitType: true },
+  ])("allows a $deficit-day deficit and shows allocations in preview and result", async ({ deficit, warnings, explicitType }) => {
+      const user = userEvent.setup();
+      const onOpenChange = vi.fn();
+      const { container } = render(<EmployeeImportDialog open onOpenChange={onOpenChange} />);
+      const deficitRow = {
+        rowNumber: 2,
+        existingCodeOutcome: "UPDATE",
+        leaveUsageDays: 1.5,
+        leaveUsageDeficitDays: deficit,
+        leaveUsageAllocations: [
+          { leaveTypeId: "earned-id", leaveTypeCode: "EL", leaveTypeName: "Earned Leave", days: 1.5 },
+        ],
+        warnings,
+        errors: [],
+      };
+      mocks.preview.mockImplementation(() => ({
+        unwrap: () => Promise.resolve({
+          totalRows: 2,
+          validRows: 2,
+          invalidRows: 0,
+          rows: [
+            deficitRow,
+            { rowNumber: 3, existingCodeOutcome: "NEW", leaveUsageDays: 0, leaveUsageDeficitDays: 0, warnings: [], errors: [] },
+          ],
+        }),
+        abort: vi.fn(),
+      }));
+      mocks.importEmployees.mockReturnValue({
+        unwrap: () => Promise.resolve({
+          createdRows: 1,
+          updatedRows: 1,
+          skippedRows: 0,
+          rows: [deficitRow, { rowNumber: 3, existingCodeOutcome: "NEW", errors: [] }],
+          errors: [],
+        }),
+      });
+
+      await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, syntheticLeaveUsageFile());
+      await screen.findByText(/2\s+employee rows/);
+      if (explicitType) {
+        await user.selectOptions(selectWithOption("Use default allocation"), "Leave Type");
+      }
+      await user.type(screen.getByLabelText("Leave usage year"), "2026");
+      await user.selectOptions(selectWithOption("October"), "10");
+      expect(await screen.findByText(new RegExp(`Leave usage deficit: ${deficit} days`))).toBeInTheDocument();
+      if (warnings.length) expect(screen.getByText(/Historical usage exceeds the available balance\./)).toBeInTheDocument();
+      expect(screen.getByText("1.5 Earned Leave")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /Confirm Import \(2\)/ }));
+      await screen.findByRole("region", { name: "Import result warnings" });
+      expect(screen.getByText(new RegExp(`Leave usage deficit: ${deficit} days`))).toBeInTheDocument();
+      expect(screen.getByText(/Leave allocation: 1.5 Earned Leave/)).toBeInTheDocument();
+      if (warnings.length) expect(screen.getByText("Historical usage exceeds the available balance.")).toBeInTheDocument();
+      expect(mocks.importEmployees.mock.calls.at(-1)?.[0].rows).toHaveLength(2);
+      if (explicitType) expect(mocks.importEmployees.mock.calls.at(-1)?.[0].rows[0].leaveType).toBe("Earned Leave");
+      expect(screen.queryByRole("button", { name: /Confirm Import/ })).not.toBeInTheDocument();
+      expect(onOpenChange).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", { name: "Done" }));
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      expect(mocks.push).toHaveBeenCalledWith("/import-export");
   });
 });
