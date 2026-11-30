@@ -36,6 +36,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Employee } from "../types/employee.types";
 import { useRuntimePermissions } from "@/features/partner-saas/runtime/permissions";
+import { DEFAULT_EMPLOYEE_COLUMNS, EmployeeColumnSelector, useEmployeeColumns } from "./EmployeeColumnSelector";
 
 interface Props {
   employees: Employee[];
@@ -61,6 +62,10 @@ export function EmployeeTable({
   onToggleSelected,
 }: Props) {
   const { contextual, can } = useRuntimePermissions();
+  const columns = useEmployeeColumns(DEFAULT_EMPLOYEE_COLUMNS);
+  const has = (id: string) => columns.visibleColumns.includes(id);
+  const hasVisibleColumns = DEFAULT_EMPLOYEE_COLUMNS.some(has);
+  const columnCount = employeeColumnCount(columns.visibleColumns);
   const [qrEmployee, setQrEmployee] = useState<Employee | null>(null);
   const qrPayload = useMemo(() => {
     if (!qrEmployee) return "";
@@ -76,32 +81,35 @@ export function EmployeeTable({
   return (
     <>
       <div className="rounded-xl border bg-card">
+        <div className="flex justify-end p-3">
+          <EmployeeColumnSelector columns={columns} />
+        </div>
         <div className="overflow-x-auto">
         <Table className="responsive-table">
           <TableHeader>
             <TableRow>
-              <TableHead>
+              {has("select") && <TableHead>
                 <span className="sr-only">Select</span>
-              </TableHead>
-              <TableHead>
+              </TableHead>}
+              {has("employeeCode") && <TableHead>
                 <Button variant="ghost" size="sm" onClick={() => onSort("employeeCode")}>
                   Code <ArrowUpDown className="ml-2 h-3 w-3" />
                 </Button>
-              </TableHead>
+              </TableHead>}
 
-              <TableHead>
+              {has("name") && <TableHead>
                 <Button variant="ghost" size="sm" onClick={() => onSort("name")}>
                   Name <ArrowUpDown className="ml-2 h-3 w-3" />
                 </Button>
-              </TableHead>
+              </TableHead>}
 
-              <TableHead>Department</TableHead>
-              <TableHead>Designation</TableHead>
-              <TableHead>Location</TableHead>
-              <TableHead>Reporting To</TableHead>
-              <TableHead>Salary</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="w-[70px] text-right">Action</TableHead>
+              {has("department") && <TableHead>Department</TableHead>}
+              {has("designation") && <TableHead>Designation</TableHead>}
+              {has("location") && <TableHead>Location</TableHead>}
+              {has("reportingTo") && <TableHead>Reporting To</TableHead>}
+              {has("salary") && <TableHead>Salary</TableHead>}
+              {has("status") && <TableHead>Status</TableHead>}
+              {has("action") && <TableHead className="w-[70px] text-right">Action</TableHead>}
             </TableRow>
           </TableHeader>
 
@@ -109,24 +117,32 @@ export function EmployeeTable({
             {loading &&
               Array.from({ length: 5 }).map((_, index) => (
                 <TableRow key={index}>
-                  <TableCell colSpan={10}>
+                  <TableCell colSpan={columnCount}>
                     <div className="h-8 animate-pulse rounded-md bg-muted" />
                   </TableCell>
                 </TableRow>
               ))}
 
-            {!loading && employees.length === 0 && (
+            {!loading && !hasVisibleColumns && (
               <TableRow>
-                <TableCell colSpan={10} className="h-32 text-center text-muted-foreground">
+                <TableCell colSpan={1} className="h-32 text-center text-muted-foreground">
+                  No columns selected. Use Columns to add them back.
+                </TableCell>
+              </TableRow>
+            )}
+
+            {!loading && hasVisibleColumns && employees.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={columnCount} className="h-32 text-center text-muted-foreground">
                   No employees found.
                 </TableCell>
               </TableRow>
             )}
 
-            {!loading &&
+            {!loading && hasVisibleColumns &&
               employees.map((employee) => (
                 <TableRow key={employee.id}>
-                  <TableCell data-label="Select">
+                  {has("select") && <TableCell data-label="Select">
                     {!contextual && !employee.accountActivated && employee.email ? (
                       <Checkbox
                         checked={selectedIds.includes(employee.id)}
@@ -134,12 +150,12 @@ export function EmployeeTable({
                         aria-label={`Select ${employee.name} for invitation`}
                       />
                     ) : null}
-                  </TableCell>
-                  <TableCell className="font-medium" data-label="Code">
+                  </TableCell>}
+                  {has("employeeCode") && <TableCell className="font-medium" data-label="Code">
                     {employee.employeeCode}
-                  </TableCell>
+                  </TableCell>}
 
-                  <TableCell data-label="Name">
+                  {has("name") && <TableCell data-label="Name">
                     <div>
                       <p className="font-medium">{employee.name}</p>
                       <p className="text-xs text-muted-foreground">
@@ -149,16 +165,16 @@ export function EmployeeTable({
                           "No contact"}
                       </p>
                     </div>
-                  </TableCell>
+                  </TableCell>}
 
-                  <TableCell data-label="Department">{employee.department || "-"}</TableCell>
-                  <TableCell data-label="Designation">{employee.designation || "-"}</TableCell>
-                  <TableCell data-label="Location">{employee.location || "-"}</TableCell>
-                  <TableCell data-label="Reporting To">
+                  {has("department") && <TableCell data-label="Department">{employee.department || "-"}</TableCell>}
+                  {has("designation") && <TableCell data-label="Designation">{employee.designation || "-"}</TableCell>}
+                  {has("location") && <TableCell data-label="Location">{employee.location || "-"}</TableCell>}
+                  {has("reportingTo") && <TableCell data-label="Reporting To">
                     {employee.reportingToEmployeeName || employee.reportingToEmployeeCode || "-"}
-                  </TableCell>
+                  </TableCell>}
 
-                  <TableCell data-label="Salary">
+                  {has("salary") && <TableCell data-label="Salary">
                     {employee.salaryConfigurationType === "COMPONENTS" ? (
                       <div className="space-y-0.5">
                         <p className="text-xs font-medium">Monthly components</p>
@@ -183,9 +199,9 @@ export function EmployeeTable({
                         </span>
                       </>
                     )}
-                  </TableCell>
+                  </TableCell>}
 
-                  <TableCell data-label="Status">
+                  {has("status") && <TableCell data-label="Status">
                     <Badge
                       variant={
                         employee.status === "ACTIVE" ? "default" : "secondary"
@@ -193,9 +209,9 @@ export function EmployeeTable({
                     >
                       {employee.status}
                     </Badge>
-                  </TableCell>
+                  </TableCell>}
 
-                  <TableCell className="text-right" data-label="Action">
+                  {has("action") && <TableCell className="text-right" data-label="Action">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon">
@@ -238,7 +254,7 @@ export function EmployeeTable({
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
-                  </TableCell>
+                  </TableCell>}
                 </TableRow>
             ))}
           </TableBody>
@@ -281,4 +297,8 @@ export function EmployeeTable({
       </Dialog>
     </>
   );
+}
+
+function employeeColumnCount(visibleColumns: readonly string[]) {
+  return Math.max(1, DEFAULT_EMPLOYEE_COLUMNS.filter((id) => visibleColumns.includes(id)).length);
 }

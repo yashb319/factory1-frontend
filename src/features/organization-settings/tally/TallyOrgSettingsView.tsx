@@ -36,7 +36,7 @@ type Field = {
 
 const FIELDS: Record<string, Field[]> = {
   company: [
-    { key: "organizationName", label: "Organization Name", type: "text" },
+    { key: "organizationName", label: "Company Name", type: "text" },
     { key: "location", label: "Location", type: "text" },
     { key: "city", label: "City", type: "text" },
     { key: "state", label: "State", type: "text" },

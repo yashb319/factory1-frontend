@@ -58,7 +58,9 @@ import {
   useGetFeatureCatalogQuery,
   useGetOrgFeatureDetailQuery,
   useGetOrgFeatureSummariesQuery,
+  useGetOwnerEmailPolicyQuery,
   useSetOrgFeatureMutation,
+  useUpdateOwnerEmailPolicyMutation,
 } from "../api/featureGatingApi";
 import type {
   FeatureCatalogItem,
@@ -141,7 +143,7 @@ export function SaasFeatureGatingPage() {
           </h1>
           <p className="text-sm text-slate-500">
             Control which Factory1 features are enabled for each organization.
-            Overrides apply immediately and owners are notified by email.
+            Overrides apply immediately. Owner email notifications are configurable per organization.
           </p>
         </div>
 
@@ -467,6 +469,7 @@ function OrganizationFeatureDetail({
       </SheetHeader>
 
       <div className="space-y-3 px-4 pb-6">
+        <OwnerEmailPolicy organizationId={organizationId} />
         {features.map((feature) => {
           const blockedReason = getFeatureToggleBlockReason(
             features,
@@ -581,7 +584,7 @@ function OrganizationFeatureDetail({
             </AlertDialogTitle>
             <AlertDialogDescription>
               This creates an admin override and takes effect immediately.
-              Organization owners will be notified by email.
+              Owner email notifications follow this organization&apos;s policy. Admin notifications are unaffected.
             </AlertDialogDescription>
           </AlertDialogHeader>
 
@@ -661,6 +664,43 @@ function OrganizationFeatureDetail({
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+export function OwnerEmailPolicy({ organizationId }: { organizationId: string }) {
+  const policy = useGetOwnerEmailPolicyQuery(organizationId);
+  const [updatePolicy, updateState] = useUpdateOwnerEmailPolicyMutation();
+
+  async function changePolicy(enabled: boolean) {
+    try {
+      await updatePolicy({ organizationId, enabled }).unwrap();
+      toast.success("Owner email policy updated");
+    } catch {
+      toast.error("Could not update owner email policy");
+    }
+  }
+
+  return (
+    <div className="flex items-start justify-between gap-3 rounded-lg border p-4">
+      <div>
+        <p className="text-sm font-semibold">Email company owner about feature changes</p>
+        <p className="mt-1 text-xs text-slate-500">
+          Applies to feature enablement and disablement. Admin notifications and other emails are unaffected.
+        </p>
+        {policy.isError && (
+          <div className="mt-2 text-xs text-red-600">
+            Could not load the owner email policy.{" "}
+            <button type="button" className="underline" onClick={() => policy.refetch()}>Retry</button>
+          </div>
+        )}
+      </div>
+      <Switch
+        aria-label="Email company owner about feature changes"
+        checked={policy.currentData?.data.enabled ?? false}
+        disabled={!policy.currentData || policy.isFetching || updateState.isLoading || policy.isError}
+        onCheckedChange={(enabled) => void changePolicy(enabled)}
+      />
+    </div>
   );
 }
 

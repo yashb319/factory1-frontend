@@ -10,7 +10,10 @@ import {
   useGetNextEmployeeCodeQuery,
 } from "../api/employeeApi";
 import { TallyMasterList } from "@/components/layout/TallyMasterList";
+import type { TallyMasterColumn } from "@/components/layout/TallyMasterList";
+import { DEFAULT_TALLY_EMPLOYEE_COLUMNS, EmployeeColumnSelector, useEmployeeColumns } from "../components/EmployeeColumnSelector";
 import type {
+  Employee,
   CreateEmployeeRequest,
   EmployeeStatutoryProfileRequest,
   UpdateEmployeeRequest,
@@ -62,50 +65,40 @@ export function EmployeesTallyView({
   });
 
   const items = useMemo(() => data?.content ?? [], [data]);
+  const columns = useEmployeeColumns(DEFAULT_TALLY_EMPLOYEE_COLUMNS);
+  const tableColumns: TallyMasterColumn<Employee>[] = [
+    { key: "employeeCode", label: "Code" },
+    { key: "name", label: "Name" },
+    { key: "department", label: "Department" },
+    { key: "designation", label: "Designation" },
+    { key: "location", label: "Location" },
+    { key: "reportingTo", label: "Reporting To", render: (item) => item.reportingToEmployeeName || item.reportingToEmployeeCode || "---" },
+    {
+      key: "salary",
+      label: "Salary",
+      className: "text-right",
+      render: (item) => {
+        if (item.salaryConfigurationType === "UNCONFIGURED" ||
+          (item.salaryConfigurationType === undefined && item.salaryRate == null)) return "Not configured";
+        if (item.salaryConfigurationType === "COMPONENTS") {
+          return <div className="space-y-0.5">{(item.salaryComponents ?? []).map((component) => (
+            <p key={`${component.name}-${component.type}`}>{component.name}: ₹{component.amount.toLocaleString("en-IN")}</p>
+          ))}</div>;
+        }
+        return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(item.salaryRate ?? 0);
+      },
+    },
+    { key: "status", label: "Status" },
+  ];
 
   return (
     <TallyMasterList
       title="Employees"
       initialScreen={initialScreen}
       subtitle="Manage employee records. Use the Employees editor for component salary breakdowns."
+      listActions={<div onKeyDown={(event) => event.stopPropagation()}><EmployeeColumnSelector columns={columns} includeActions={false} /></div>}
       items={items}
-      columns={[
-        { key: "employeeCode", label: "Code" },
-        { key: "name", label: "Name" },
-        { key: "department", label: "Department" },
-        { key: "designation", label: "Designation" },
-        {
-          key: "salaryRate",
-          label: "Salary",
-          className: "text-right",
-          render: (item) => {
-            if (
-              item.salaryConfigurationType === "UNCONFIGURED" ||
-              (item.salaryConfigurationType === undefined &&
-                item.salaryRate == null)
-            ) {
-              return "Not configured";
-            }
-            if (item.salaryConfigurationType === "COMPONENTS") {
-              return (
-                <div className="space-y-0.5">
-                  {(item.salaryComponents ?? []).map((component) => (
-                    <p key={`${component.name}-${component.type}`}>
-                      {component.name}: ₹
-                      {component.amount.toLocaleString("en-IN")}
-                    </p>
-                  ))}
-                </div>
-              );
-            }
-            return new Intl.NumberFormat("en-IN", {
-              style: "currency",
-              currency: "INR",
-            }).format(item.salaryRate ?? 0);
-          },
-        },
-        { key: "status", label: "Status" },
-      ]}
+      columns={tableColumns.filter((column) => columns.visibleColumns.includes(column.key))}
       fields={[
         {
           key: "code",

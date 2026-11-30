@@ -100,7 +100,7 @@ const fallbackPlans: PlanOption[] = [
     aiPromptWindowMinutes: 5,
     aiUnlimited: false,
     defaultMonthlyPrice: 0,
-    displayNote: "For a small factory trial",
+    displayNote: "For a small company trial",
     serviceOfferings: "All Factory1 modules, Email OTP signup, Standard reports",
   },
   {
@@ -486,7 +486,7 @@ export function OrganizationSettingsForm() {
         {tab === "profile" && (
           <div>
             <h2 className="text-sm font-semibold text-slate-950">
-              Factory Profile
+              Company Profile
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               These details power onboarding, GST context, dashboard setup and AI answers.
@@ -495,14 +495,14 @@ export function OrganizationSettingsForm() {
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               <TextField<FormValues>
                 name="organizationName"
-                label="Factory Name"
+                label="Company Name"
                 placeholder="ABC Manufacturing"
                 required
               />
 
               <TextField<FormValues>
                 name="location"
-                label="Factory Location"
+                label="Company Location"
                 placeholder="Peenya, Bengaluru"
               />
 

@@ -130,7 +130,7 @@ export function AttendanceGeofenceSettings() {
           Employee attendance geofence
         </CardTitle>
         <CardDescription>
-          Set the factory site where employees can check in and check out.
+          Set the company site where employees can check in and check out.
           Location is collected only when an employee performs either punch.
         </CardDescription>
       </CardHeader>

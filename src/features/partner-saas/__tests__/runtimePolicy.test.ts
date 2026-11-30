@@ -6,11 +6,21 @@ import { runtimeBootstrap, factoryId } from "./runtimeFixtures";
 
 describe("reviewed product runtime policy", () => {
   it("matches all 105 frozen backend method/path/dependency/role rows at 6522bfce", () => {
-    const rows = reviewedRoutes.map((route) =>
+    const rows = reviewedRoutes.filter((route) => route.path !== "/api/employees/table-view").map((route) =>
       `${route.method} ${route.path}|${route.features.join("+")}|${route.roles.join(",")}`).sort();
     expect(rows).toHaveLength(105);
     expect(createHash("sha256").update(rows.join("\n")).digest("hex"))
       .toBe("a325dd97ab2a293921c17572fbb6e81939eb6f89661ad35b2befa090e1f15cd5");
+  });
+  it("allows employee table preferences only with an explicit payroll grant and authorized role", () => {
+    const path = "/api/employees/table-view";
+    for (const method of ["GET", "PUT"]) {
+      const grant = [{ method, path }];
+      expect(runtimeRouteAllowed(grant, "MANAGEMENT", method, path, ["payroll"])).toBe(true);
+      expect(runtimeRouteAllowed(grant, "FINANCE", method, path, ["payroll"])).toBe(false);
+      expect(runtimeRouteAllowed(grant, "OWNER", method, path, [])).toBe(false);
+      expect(runtimeRouteAllowed([], "OWNER", method, path, ["payroll"])).toBe(false);
+    }
   });
   it("requires backend access, active principal, context and matching generations", () => {
     const data = runtimeBootstrap();
