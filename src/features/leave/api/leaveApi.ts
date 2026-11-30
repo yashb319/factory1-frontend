@@ -13,6 +13,11 @@ import type {
   HolidayResponse,
   LeaveCalendarEntry,
   LeaveRequestCommentResponse,
+  LeavePolicy,
+  LeavePolicyRequest,
+  LeaveCalendarImportRequest,
+  LeaveCalendarImportPreviewResponse,
+  LeaveCalendarImportResult,
 } from "../types/leave.types";
 
 export const leaveApi = baseApi.injectEndpoints({
@@ -116,6 +121,41 @@ export const leaveApi = baseApi.injectEndpoints({
       query: (id) => ({ url: `/api/leave/holidays/${id}`, method: "DELETE" }),
       invalidatesTags: ["Leave", "Attendance"],
     }),
+    getLeavePolicy: builder.query<LeavePolicy, void>({
+      query: () => "/api/leave/policy",
+      providesTags: ["Leave"],
+    }),
+    updateLeavePolicy: builder.mutation<LeavePolicy, LeavePolicyRequest>({
+      query: (body) => ({
+        url: "/api/leave/policy",
+        method: "PUT",
+        body,
+      }),
+      invalidatesTags: ["Leave"],
+    }),
+    previewLeaveCalendarImport: builder.mutation<
+      LeaveCalendarImportPreviewResponse,
+      LeaveCalendarImportRequest
+    >({
+      query: (body) => ({
+        url: "/api/leave/calendar/import/preview",
+        method: "POST",
+        body,
+      }),
+    }),
+    importLeaveCalendar: builder.mutation<
+      LeaveCalendarImportResult,
+      LeaveCalendarImportRequest
+    >({
+      query: (body) => ({
+        url: "/api/leave/calendar/import",
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: ApiResponse<LeaveCalendarImportResult>) =>
+        response.data,
+      invalidatesTags: ["Leave", "Attendance"],
+    }),
   }),
 });
 
@@ -138,4 +178,8 @@ export const {
   useGetHolidaysQuery,
   useCreateHolidayMutation,
   useDeleteHolidayMutation,
+  useGetLeavePolicyQuery,
+  useUpdateLeavePolicyMutation,
+  usePreviewLeaveCalendarImportMutation,
+  useImportLeaveCalendarMutation,
 } = leaveApi;

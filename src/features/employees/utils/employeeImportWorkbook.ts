@@ -43,6 +43,11 @@ export interface SalarySelection {
   typeSource: string;
 }
 
+export interface LeaveUsageSelection {
+  daysColumn: string;
+  typeColumn: string;
+}
+
 export type SalaryImportMode = "PRESERVE" | "LEGACY" | "COMPONENTS";
 
 export interface SalaryComponentColumnMapping {
@@ -489,6 +494,45 @@ export function autoMapColumns(columns: string[]): ColumnMappingRecord {
   return mapping;
 }
 
+const LEAVE_USAGE_DAY_HEADERS = new Set([
+  "total lvs",
+  "total leave",
+  "total leaves",
+  "total leave days",
+  "leave days taken",
+  "leaves taken",
+]);
+
+export function suggestLeaveUsageDaysColumn(columns: string[]): string {
+  return (
+    columns.find((column) =>
+      LEAVE_USAGE_DAY_HEADERS.has(normalizeHeader(column))
+    ) ?? ""
+  );
+}
+
+export function normalizeLeaveUsageDays(raw: unknown): string {
+  if (typeof raw === "number") return String(raw);
+  const text = cellText(raw).replace(/\s+/g, "");
+  return /^[-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(text)
+    ? text.replace(/,/g, "")
+    : text;
+}
+
+export function mapLeaveUsageForImport(
+  values: ImportRow,
+  selection: LeaveUsageSelection
+): ImportRow {
+  if (!selection.daysColumn) return {};
+
+  const leaveUsageDays = normalizeLeaveUsageDays(values[selection.daysColumn]);
+  const mapped: ImportRow = { leaveUsageDays };
+  if (selection.typeColumn && leaveUsageDays) {
+    mapped.leaveType = cellText(values[selection.typeColumn]);
+  }
+  return mapped;
+}
+
 function pad2(n: number) {
   return String(n).padStart(2, "0");
 }
@@ -727,6 +771,8 @@ export function classifyNonEmployeeRow(
 }
 
 const ROW_INPUT_FIELDS = [
+  "leaveUsageDays",
+  "leaveType",
   "employeeCode",
   "name",
   "phone",

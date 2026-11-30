@@ -109,10 +109,78 @@ export interface HolidayResponse {
   holidayDate: string;
   name: string;
   paid: boolean;
+  type: "HOLIDAY" | "WEEKLY_OFF";
 }
 
 export interface HolidayRequest {
   holidayDate: string;
   name: string;
   paid: boolean;
+}
+
+export interface LeavePolicyGrant {
+  dayOfMonth: number;
+  days: number;
+}
+
+export interface LeavePolicyType {
+  leaveTypeCode: string;
+  monthlyGrantDays?: number;
+  grants?: LeavePolicyGrant[];
+  annualGrantDays?: number;
+  annualGrantMonth?: number;
+  annualGrantDay?: number;
+}
+
+export interface LeavePolicyRequest {
+  leaveTypes: LeavePolicyType[];
+  carryForwardCapDays: number;
+  availableBalanceCapDays: number;
+}
+
+export interface LeavePolicy extends LeavePolicyRequest {
+  effectiveFrom: string;
+}
+
+export interface LeaveCalendarImportRequest {
+  from: string;
+  to: string;
+  holidays: Array<{ date: string; name: string; paid: boolean }>;
+  weeklyOffs: string[];
+}
+
+export interface LeaveCalendarImportPreviewEntry {
+  date: string;
+  name: string;
+  paid: boolean;
+  type: "HOLIDAY" | "WEEKLY_OFF";
+  valid: boolean;
+  errors: string[];
+}
+
+export interface LeaveCalendarImportPreviewResponse {
+  from: string;
+  to: string;
+  totalEntries: number;
+  validEntries: number;
+  invalidEntries: number;
+  errors: string[];
+  entries: LeaveCalendarImportPreviewEntry[];
+}
+
+export interface LeaveCalendarImportResultEntry {
+  id: string;
+  date: string;
+  name: string;
+  paid: boolean;
+  type: "HOLIDAY" | "WEEKLY_OFF";
+}
+
+export interface LeaveCalendarImportResult {
+  from: string;
+  to: string;
+  createdEntries: number;
+  updatedEntries: number;
+  removedImportedEntries: number;
+  entries: LeaveCalendarImportResultEntry[];
 }

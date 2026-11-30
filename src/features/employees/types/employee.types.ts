@@ -182,6 +182,8 @@ export interface ApiResponse<T> {
 
 export interface EmployeeImportRowInput {
   rowNumber: number;
+  leaveUsageDays?: string | null;
+  leaveType?: string | null;
   employeeCode?: string | null;
   name?: string | null;
   phone?: string | null;
@@ -243,6 +245,12 @@ export interface EmployeeImportRowInput {
   existingCodeResolution?: "SKIP" | "UPDATE";
 }
 
+export interface EmployeeImportRequest {
+  rows: EmployeeImportRowInput[];
+  leaveUsageYear?: number;
+  leaveUsageMonth?: number;
+}
+
 export interface EmployeeImportRow {
   rowNumber: number;
   employeeCode?: string | null;
@@ -250,7 +258,16 @@ export interface EmployeeImportRow {
   existingCodeOutcome: "CONFLICT" | "SKIP" | "UPDATE" | "NEW";
   employee?: Partial<Employee> | null;
   statutoryProfile?: EmployeeStatutoryProfileRequest | null;
+  leaveUsageDays?: number | null;
+  leaveUsageAllocations?: EmployeeImportLeaveUsageAllocation[];
   errors: string[];
+}
+
+export interface EmployeeImportLeaveUsageAllocation {
+  leaveTypeId: string;
+  leaveTypeCode: string;
+  leaveTypeName: string;
+  days: number;
 }
 
 export interface EmployeeImportPreviewResponse {

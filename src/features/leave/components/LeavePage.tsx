@@ -62,6 +62,10 @@ import {
   useRejectLeaveRequestMutation,
   useUpdateLeaveTypeMutation,
 } from "../api/leaveApi";
+import {
+  LeaveCalendarImportManagement,
+  LeavePolicyManagement,
+} from "./LeaveAdminSettings";
 import type {
   HolidayResponse,
   LeaveCalendarEntry,
@@ -124,6 +128,8 @@ function ContextLeavePage() {
       <DayDetails date={selectedDate} entries={calendar.data ?? []} holidays={holidays.data ?? []}
         onApply={() => toast.error("Self-service leave requests are unavailable in this context.")} /></CardContent></Card> : null}
     {can("GET", "/api/leave/holidays") ? <HolidayManagement from={range.from} to={range.to} /> : null}
+    {can("GET", "/api/leave/policy") ? <LeavePolicyManagement /> : null}
+    {can("POST", "/api/leave/calendar/import/preview") ? <LeaveCalendarImportManagement /> : null}
     <LeaveTypeDialog key={editingType?.id ?? "new"} open={typeOpen} onOpenChange={setTypeOpen} type={editingType} />
     <RequestDetailDialog request={selected.currentData} loading={selected.isFetching} open={Boolean(requestId) && !selected.isError} onOpenChange={(open) => { if (!open) setRequestId(""); }}
       onCancel={() => toast.error("Self-service cancellation is unavailable in this context.")} />
@@ -320,6 +326,7 @@ function LegacyLeavePage() {
           <CardContent><DayDetails date={selectedDate} entries={calendar} holidays={holidays} onApply={() => setApplyOpen(true)} /></CardContent>
         </Card>
         <HolidayManagement from={yearFrom} to={yearTo} />
+        {isApprover ? <LeaveCalendarImportManagement /> : null}
       </section>
 
       <Card>
@@ -380,6 +387,7 @@ function LegacyLeavePage() {
 
       {isApprover ? (
         <>
+          <LeavePolicyManagement />
           <Card>
             <CardHeader className="flex-row items-center justify-between">
               <div><CardTitle>Leave types</CardTitle><CardDescription>Configure allocations and policies for your organization.</CardDescription></div>
@@ -687,8 +695,11 @@ function HolidayManagement({ from, to }: { from: string; to: string }) {
     <CardContent className="space-y-3">
       {holidays.isError ? <ErrorBlock message="Unable to load organization holidays." /> : holidays.isLoading ? <LoadingBlock /> :
         holidays.currentData?.length ? holidays.currentData.map((holiday) => <div key={holiday.id} className="flex items-center justify-between gap-2 rounded border p-2">
-          <div><p className="font-medium">{holiday.name}</p><p>{formatDate(holiday.holidayDate)} - {holiday.paid ? "Paid" : "Unpaid"}</p></div>
-          {reviewer ? <Button size="icon-sm" variant="ghost" aria-label={`Delete ${holiday.name}`} disabled={busy || !can("DELETE", `/api/leave/holidays/${holiday.id}`)} onClick={() => setTarget(holiday)}><Trash2 className="h-4 w-4" /></Button> : null}
+          <div>
+            <p className="font-medium">{holiday.name}</p>
+            <p>{formatDate(holiday.holidayDate)} - {holiday.type === "WEEKLY_OFF" ? "Weekly off" : holiday.paid ? "Paid holiday" : "Unpaid holiday"}</p>
+          </div>
+          {reviewer && holiday.type === "HOLIDAY" ? <Button size="icon-sm" variant="ghost" aria-label={`Delete ${holiday.name}`} disabled={busy || !can("DELETE", `/api/leave/holidays/${holiday.id}`)} onClick={() => setTarget(holiday)}><Trash2 className="h-4 w-4" /></Button> : null}
         </div>) : <p>No holidays configured for this period.</p>}
       {reviewer && can("POST", "/api/leave/holidays") ? <form className="space-y-2 border-t pt-3" onSubmit={async (event) => {
         event.preventDefault();

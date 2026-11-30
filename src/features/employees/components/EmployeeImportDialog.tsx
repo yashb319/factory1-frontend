@@ -46,6 +46,7 @@ import {
 import {
   Gender,
   EmployeeImportPreviewResponse,
+  EmployeeImportRequest,
   EmployeeImportRowInput,
   SalaryComponentType,
 } from "../types/employee.types";
@@ -60,6 +61,7 @@ import {
   isValidMobileNumber,
   ImportRow,
   mapSalaryFieldsForImport,
+  mapLeaveUsageForImport,
   mapSourceRow,
   maskSensitiveFields,
   normalizeMappedGenderValues,
@@ -69,10 +71,12 @@ import {
   SALARY_TYPE_COLUMN_PREFIX,
   SALARY_TYPE_FIXED_PREFIX,
   SalarySelection,
+  LeaveUsageSelection,
   SalaryComponentColumnMapping,
   SalaryImportMode,
   SourceRow,
   suggestSheetName,
+  suggestLeaveUsageDaysColumn,
   toEmployeeImportRowInput,
   unsafeIdentifierFields,
   VALID_SALARY_TYPES,
@@ -164,6 +168,11 @@ const VALID_EMPLOYMENT_BASIS = ["FULL_TIME", "PART_TIME", "CONTRACT"];
 const VALID_TAX_REGIMES = ["OLD", "NEW"];
 
 const EMPTY_SALARY: SalarySelection = { rateColumn: "", typeSource: "" };
+const LEAVE_USAGE_NOT_IN_FILE = "__NO_LEAVE_USAGE__";
+const EMPTY_LEAVE_USAGE: LeaveUsageSelection = {
+  daysColumn: "",
+  typeColumn: "",
+};
 const EMPTY_COMPONENT_MAPPING: SalaryComponentColumnMapping = {
   column: "",
   name: "",
@@ -369,6 +378,10 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
     Record<string, Gender | "">
   >({});
   const [salary, setSalary] = useState<SalarySelection>(EMPTY_SALARY);
+  const [leaveUsage, setLeaveUsage] =
+    useState<LeaveUsageSelection>(EMPTY_LEAVE_USAGE);
+  const [leaveUsageYear, setLeaveUsageYear] = useState("");
+  const [leaveUsageMonth, setLeaveUsageMonth] = useState("");
   const [salaryMode, setSalaryMode] =
     useState<SalaryImportMode>("PRESERVE");
   const [rowSalaryModes, setRowSalaryModes] = useState<
@@ -439,6 +452,7 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
     setComponentMappings([]);
     setComponentAmountsConfirmed(false);
     setGenderMappings({});
+    setLeaveUsage(EMPTY_LEAVE_USAGE);
 
     if (header === null) {
       setHeaderRowNumber(null);
@@ -446,6 +460,7 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
       setSourceRows([]);
       setBlankRowNumbers([]);
       setMapping({});
+      setLeaveUsage(EMPTY_LEAVE_USAGE);
       return;
     }
 
@@ -455,6 +470,10 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
     setSourceRows(extracted.rows);
     setBlankRowNumbers(extracted.blankRowNumbers);
     setMapping(autoMapColumns(extracted.columns));
+    setLeaveUsage({
+      daysColumn: suggestLeaveUsageDaysColumn(extracted.columns),
+      typeColumn: "",
+    });
   }
 
   const genderSourceValues = useMemo(
@@ -479,6 +498,7 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
       const mapped = normalizeMappedGenderValues(
         {
           ...mapSourceRow(row.values, mapping, EMPTY_SALARY),
+          ...mapLeaveUsageForImport(row.values, leaveUsage),
           ...mapSalaryFieldsForImport(
             row.values,
             rowSalaryMode,
@@ -500,6 +520,7 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
   }, [
     sourceRows,
     mapping,
+    leaveUsage,
     salary,
     salaryMode,
     rowSalaryModes,
@@ -558,11 +579,21 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
     (!usesLegacySalary || legacySalaryMappingComplete) &&
     (!usesComponentSalary ||
       (componentMappingComplete && componentAmountsConfirmed));
+  const parsedLeaveUsageYear = Number(leaveUsageYear);
+  const parsedLeaveUsageMonth = Number(leaveUsageMonth);
+  const leaveUsagePeriodComplete =
+    !leaveUsage.daysColumn ||
+    (/^\d{4}$/.test(leaveUsageYear) &&
+      parsedLeaveUsageYear > 0 &&
+      Number.isInteger(parsedLeaveUsageMonth) &&
+      parsedLeaveUsageMonth >= 1 &&
+      parsedLeaveUsageMonth <= 12);
   const readyForPreview =
     resolvedRows.length > 0 &&
     missingRequiredMappings.length === 0 &&
     unmappedGenderValues.length === 0 &&
-    salaryChosen;
+    salaryChosen &&
+    leaveUsagePeriodComplete;
 
   const previewInputs = useMemo(
     () =>
@@ -573,12 +604,29 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
         : [],
     [readyForPreview, resolvedRows]
   );
+  const previewRequest = useMemo<EmployeeImportRequest>(
+    () => ({
+      rows: previewInputs,
+      ...(leaveUsage.daysColumn
+        ? {
+            leaveUsageYear: parsedLeaveUsageYear,
+            leaveUsageMonth: parsedLeaveUsageMonth,
+          }
+        : {}),
+    }),
+    [
+      leaveUsage.daysColumn,
+      parsedLeaveUsageMonth,
+      parsedLeaveUsageYear,
+      previewInputs,
+    ]
+  );
 
   useEffect(() => {
-    if (!previewInputs.length) return;
+    if (!previewRequest.rows.length) return;
 
     let active = true;
-    const request = previewEmployeeImport(previewInputs);
+    const request = previewEmployeeImport(previewRequest);
 
     void request
       .unwrap()
@@ -597,7 +645,7 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
       active = false;
       request.abort();
     };
-  }, [previewEmployeeImport, previewInputs]);
+  }, [previewEmployeeImport, previewRequest]);
 
   const previewRowsByNumber = useMemo(
     () => new Map((backendPreview?.rows ?? []).map((row) => [row.rowNumber, row])),
@@ -644,12 +692,33 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
 
         return {
           rowNumber: row.rowNumber,
-          data: maskSensitiveFields(row.mapped),
+          data: {
+            ...maskSensitiveFields(row.mapped),
+            ...(previewRow?.leaveUsageDays !== undefined
+              ? { leaveUsageDays: previewRow.leaveUsageDays }
+              : {}),
+            ...(leaveUsage.daysColumn
+              ? {
+                  "Leave allocation": (previewRow?.leaveUsageAllocations ?? [])
+                    .map(
+                      (allocation) =>
+                        `${allocation.days} ${allocation.leaveTypeName}`
+                    )
+                    .join(", "),
+                }
+              : {}),
+          },
           status,
           messages: Array.from(new Set([...errors, ...warnings])),
         };
       }),
-    [componentMappings, mapping, previewRowsByNumber, resolvedRows]
+    [
+      componentMappings,
+      leaveUsage.daysColumn,
+      mapping,
+      previewRowsByNumber,
+      resolvedRows,
+    ]
   );
 
   const conflictRows = useMemo(
@@ -708,7 +777,16 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
           ? { ...input, existingCodeResolution: resolution }
           : input;
       });
-      const result = await importEmployees(rows).unwrap();
+      const request: EmployeeImportRequest = {
+        rows,
+        ...(leaveUsage.daysColumn
+          ? {
+              leaveUsageYear: parsedLeaveUsageYear,
+              leaveUsageMonth: parsedLeaveUsageMonth,
+            }
+          : {}),
+      };
+      const result = await importEmployees(request).unwrap();
       const outcomeCounts = result.rows.reduce(
         (acc, row) => {
           acc[row.existingCodeOutcome] += 1;
@@ -782,6 +860,9 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
     setMapping({});
     setGenderMappings({});
     setSalary(EMPTY_SALARY);
+    setLeaveUsage(EMPTY_LEAVE_USAGE);
+    setLeaveUsageYear("");
+    setLeaveUsageMonth("");
     setSalaryMode("PRESERVE");
     setRowSalaryModes({});
     setComponentMappings([]);
@@ -814,7 +895,8 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
                 <FileDropzone onFileSelect={handleFileSelect} />
                 <p className="text-sm text-muted-foreground">
                   This imports employee records only. Historical payroll
-                  earnings and deductions in the file are not imported here.
+                  earnings and deductions are not imported here. Historical
+                  leave usage can be mapped below.
                 </p>
               </div>
             )}
@@ -906,9 +988,12 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
                   <p className="mt-1">
                     This import creates or updates employee records. Historical
                     payroll earnings and deductions are <strong>not</strong>{" "}
-                    imported by this dialog, and existing employees keep any
-                    fields that are blank or not mapped. Reporting To accepts a
-                    manager&apos;s Employee Code or exact name in Factory1.
+                    imported by this dialog. Optional leave usage is applied
+                    only to the selected year and month; if no leave type column
+                    is mapped, usage is deducted from Earned Leave first, then
+                    Casual Leave. Existing employees keep any fields that are
+                    blank or not mapped. Reporting To accepts a manager&apos;s
+                    Employee Code or exact name in Factory1.
                   </p>
                 </div>
 
@@ -922,6 +1007,193 @@ export function EmployeeImportDialog({ open, onOpenChange }: Props) {
                       clearPreview();
                     }}
                   />
+                )}
+
+                {columns.length > 0 && (
+                  <div className="space-y-4 rounded-xl border bg-card p-4">
+                    <div>
+                      <h3 className="text-sm font-semibold">
+                        Historical leave usage (optional)
+                      </h3>
+                      <p className="text-sm text-muted-foreground">
+                        Map the days taken in this payroll period. A blank
+                        amount is left unchanged; an explicit 0 clears the
+                        previous imported usage for the selected period.
+                      </p>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <label
+                          className="text-sm font-medium"
+                          htmlFor="employee-import-leave-days"
+                        >
+                          Leave days column
+                        </label>
+                        <Select
+                          value={
+                            leaveUsage.daysColumn || LEAVE_USAGE_NOT_IN_FILE
+                          }
+                          onValueChange={(nextColumn) => {
+                            setLeaveUsage((current) => ({
+                              ...current,
+                              daysColumn:
+                                nextColumn === LEAVE_USAGE_NOT_IN_FILE
+                                  ? ""
+                                  : nextColumn,
+                              typeColumn:
+                                nextColumn === current.typeColumn
+                                  ? ""
+                                  : current.typeColumn,
+                            }));
+                            clearPreview();
+                          }}
+                        >
+                          <SelectTrigger
+                            id="employee-import-leave-days"
+                            aria-label="Leave days column"
+                          >
+                            <SelectValue placeholder="Do not import leave usage" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={LEAVE_USAGE_NOT_IN_FILE}>
+                              Do not import leave usage
+                            </SelectItem>
+                            {columns.map((column) => (
+                              <SelectItem key={column} value={column}>
+                                {column}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label
+                          className="text-sm font-medium"
+                          htmlFor="employee-import-leave-type"
+                        >
+                          Leave type column (optional)
+                        </label>
+                        <Select
+                          value={
+                            leaveUsage.typeColumn || LEAVE_USAGE_NOT_IN_FILE
+                          }
+                          onValueChange={(nextColumn) => {
+                            setLeaveUsage((current) => ({
+                              ...current,
+                              typeColumn:
+                                nextColumn === LEAVE_USAGE_NOT_IN_FILE
+                                  ? ""
+                                  : nextColumn,
+                            }));
+                            clearPreview();
+                          }}
+                        >
+                          <SelectTrigger
+                            id="employee-import-leave-type"
+                            aria-label="Leave type column"
+                            disabled={!leaveUsage.daysColumn}
+                          >
+                            <SelectValue placeholder="Use default allocation" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={LEAVE_USAGE_NOT_IN_FILE}>
+                              Use default allocation
+                            </SelectItem>
+                            {columns
+                              .filter(
+                                (column) => column !== leaveUsage.daysColumn
+                              )
+                              .map((column) => (
+                                <SelectItem key={column} value={column}>
+                                  {column}
+                                </SelectItem>
+                              ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    {leaveUsage.daysColumn && (
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-1">
+                          <label
+                            className="text-sm font-medium"
+                            htmlFor="employee-import-leave-year"
+                          >
+                            Leave usage year
+                          </label>
+                          <input
+                            id="employee-import-leave-year"
+                            type="number"
+                            inputMode="numeric"
+                            value={leaveUsageYear}
+                            onChange={(event) => {
+                              setLeaveUsageYear(event.target.value);
+                              clearPreview();
+                            }}
+                            className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+                            aria-invalid={!leaveUsagePeriodComplete}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label
+                            className="text-sm font-medium"
+                            htmlFor="employee-import-leave-month"
+                          >
+                            Leave usage month
+                          </label>
+                          <Select
+                            value={leaveUsageMonth}
+                            onValueChange={(month) => {
+                              setLeaveUsageMonth(month);
+                              clearPreview();
+                            }}
+                          >
+                            <SelectTrigger
+                              id="employee-import-leave-month"
+                              aria-label="Leave usage month"
+                              aria-invalid={!leaveUsagePeriodComplete}
+                            >
+                              <SelectValue placeholder="Select month" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {[
+                                "January",
+                                "February",
+                                "March",
+                                "April",
+                                "May",
+                                "June",
+                                "July",
+                                "August",
+                                "September",
+                                "October",
+                                "November",
+                                "December",
+                              ].map((month, index) => (
+                                <SelectItem
+                                  key={month}
+                                  value={String(index + 1)}
+                                >
+                                  {month}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        {!leaveUsagePeriodComplete && (
+                          <p
+                            className="text-sm text-destructive sm:col-span-2"
+                            role="alert"
+                          >
+                            Select a four-digit year and month before previewing
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {genderSourceValues.length > 0 && (
