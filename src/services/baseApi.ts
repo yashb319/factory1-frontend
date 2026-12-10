@@ -6,8 +6,9 @@ import {
   type FetchBaseQueryError,
 } from "@reduxjs/toolkit/query/react";
 import { toast } from "sonner";
-import { logout } from "@/features/auth/authSlice";
-import type { RootState } from "@/lib/store";
+import { adoptSession, readStoredSession } from "@/features/auth/authSlice";
+import { endSession } from "@/features/auth/sessionTransitions";
+import type { AppDispatch, RootState } from "@/lib/store";
 import { productionLoginPath } from "@/lib/productionOrderLink";
 import { isContextTransport } from "./contextTransport";
 
@@ -55,16 +56,27 @@ const baseQueryWithAuthRedirect: BaseQueryFn<
   FetchBaseQueryError
 > = async (args, api, extraOptions) => {
   if (isContextTransport(api.extra)) return api.extra.productRuntime(args, api);
+  const stored = readStoredSession();
+  const currentAuth = (api.getState() as RootState).auth;
+  if (stored && stored.revision !== currentAuth.sessionRevision) {
+    api.dispatch(adoptSession(stored));
+    return { error: { status: "CUSTOM_ERROR", error: "Session changed. Retry the request." } };
+  }
   const generation = (api.getState() as RootState).auth.generation;
   const result = await rawBaseQuery(args, api, extraOptions);
+  const latest = readStoredSession();
+  if (latest && latest.revision !== (api.getState() as RootState).auth.sessionRevision) {
+    api.dispatch(adoptSession(latest));
+    return { error: { status: "CUSTOM_ERROR", error: "Session changed. Discarded the previous session response." } };
+  }
   if (generation !== (api.getState() as RootState).auth.generation) {
     return { error: { status: "CUSTOM_ERROR", error: "Session changed. Discarded the previous session response." } };
   }
 
   if (result.error?.status === 401 && !publicEndpoints.has(api.endpoint)) {
-    api.dispatch(logout());
+    const ended = await (api.dispatch as AppDispatch)(endSession({ revision: currentAuth.sessionRevision }));
 
-    if (typeof window !== "undefined") {
+    if (ended && typeof window !== "undefined") {
       window.location.assign(productionLoginPath(window.location.pathname + window.location.search));
     }
   }

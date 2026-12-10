@@ -57,12 +57,13 @@ export type ActiveBranding = {
 export function useActiveBranding(): ActiveBranding {
   const hostname = useActiveHostname();
   const isAuthenticated = useAppSelector((state) => Boolean(state.auth.token) && accessScope(state.auth.user) === "factory");
+  const pendingApproval = useAppSelector((state) => state.auth.user?.organizationStatus === "PENDING_APPROVAL");
 
   const domainQuery = useGetPublicWhitelabelBrandingQuery(hostname ?? "", {
     skip: !hostname,
   });
   const currentQuery = useGetCurrentWhitelabelBrandingQuery(undefined, {
-    skip: !isAuthenticated,
+    skip: !isAuthenticated || pendingApproval,
   });
 
   const domainBranding = domainQuery.data?.data ?? null;

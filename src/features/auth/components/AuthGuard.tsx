@@ -6,8 +6,10 @@ import { useAppDispatch, useAppSelector } from "@/lib/hook";
 import {
   AUTH_LAST_ACTIVITY_STORAGE_KEY,
   AUTH_TOKEN_STORAGE_KEY,
-  logout,
+  adoptSession,
+  readStoredSession,
 } from "../authSlice";
+import { endSession } from "../sessionTransitions";
 import { TALLY_UI_ENABLED } from "@/config/features";
 import { productionLoginPath } from "@/lib/productionOrderLink";
 import { authRedirect } from "../accessScope";
@@ -34,6 +36,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
   const pathname = usePathname();
   const token = useAppSelector((state) => state.auth.token);
   const user = useAppSelector((state) => state.auth.user);
+  const revision = useAppSelector((state) => state.auth.sessionRevision);
   const redirect = authRedirect(user, pathname, TALLY_UI_ENABLED);
   const [mounted, setMounted] = useState(false);
   const logoutTimerRef = useRef<number | null>(null);
@@ -46,11 +49,17 @@ export function AuthGuard({ children }: AuthGuardProps) {
     }
   }, []);
 
-  const logoutInactiveUser = useCallback(() => {
+  const logoutInactiveUser = useCallback(async () => {
     clearLogoutTimer();
-    dispatch(logout());
-    router.replace(productionLoginPath(window.location.pathname + window.location.search));
-  }, [clearLogoutTimer, dispatch, router]);
+    const current = readStoredSession();
+    if (current && current.revision !== revision) {
+      dispatch(adoptSession(current));
+      return;
+    }
+    if (await dispatch(endSession({ revision }))) {
+      router.replace(productionLoginPath(window.location.pathname + window.location.search));
+    }
+  }, [clearLogoutTimer, dispatch, revision, router]);
 
   const scheduleLogout = useCallback(
     (lastActivityAt: number) => {
@@ -130,7 +139,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
     }
 
     function handleStorage(event: StorageEvent) {
-      if (event.key === AUTH_TOKEN_STORAGE_KEY && !event.newValue) {
+      if (event.key === AUTH_TOKEN_STORAGE_KEY && !event.newValue && !readStoredSession()) {
         logoutInactiveUser();
         return;
       }

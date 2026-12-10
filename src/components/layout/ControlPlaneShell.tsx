@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { canAccessNavigationItem, navigationItems } from "@/config/navigation";
-import { logout } from "@/features/auth/authSlice";
+import { endSession } from "@/features/auth/sessionTransitions";
 import { useAppDispatch, useAppSelector } from "@/lib/hook";
 import { useBranding } from "@/features/whitelabel/components/BrandingProvider";
 
@@ -19,7 +19,7 @@ export function ControlPlaneShell({ children }: { children: React.ReactNode }) {
       <a href="#control-plane-content" className="sr-only focus:not-sr-only">Skip to content</a>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-white p-4">
         <p className="font-semibold">{displayName} · {user?.platformAdmin ? "Platform administration" : "Partner administration"}</p>
-        <Button variant="outline" onClick={() => { dispatch(logout()); router.replace("/login"); }}>Sign out</Button>
+        <Button variant="outline" onClick={() => { void dispatch(endSession()).then((ended) => { if (ended) router.replace("/login"); }); }}>Sign out</Button>
       </header>
       <nav aria-label="Administration" className="flex flex-wrap gap-2 border-b bg-white p-4">
         {navigationItems.filter((item) => canAccessNavigationItem(item, user)).map((item) => (

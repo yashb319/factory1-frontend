@@ -4,6 +4,7 @@ import { AccessManagementPanel } from "@/features/access/components/AccessManage
 import { GstIntegrationPanel } from "@/features/gst-integration/components/GstIntegrationPanel";
 import { PayslipTemplatesPanel } from "@/features/payslip-templates/components/PayslipTemplatesPanel";
 import { AttendanceGeofenceSettings } from "./AttendanceGeofenceSettings";
+import { InviteCompanyMember } from "@/features/auth/components/InviteCompanyMember";
 
 export default function OrganizationSettingsPage() {
   return (
@@ -22,6 +23,7 @@ export default function OrganizationSettingsPage() {
       <PayslipTemplatesPanel />
       <GstIntegrationPanel />
       <AccessManagementPanel />
+      <InviteCompanyMember />
       <TerminateOrganizationPanel />
     </div>
   );
