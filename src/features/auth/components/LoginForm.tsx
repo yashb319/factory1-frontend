@@ -12,21 +12,23 @@ import { AppForm, FormActions, TextField, PasswordField } from "@/components/for
 import {
   AUTH_LAST_LOGIN_EMAIL_STORAGE_KEY,
   AUTH_LAST_LOGIN_NAME_STORAGE_KEY,
-  setCredentials,
 } from "../authSlice";
+import { replaceSession } from "../sessionTransitions";
 import { useLoginMutation, useSendLoginOtpMutation } from "../authApi";
 import { loginSchema, type LoginFormValues } from "../schemas/login.schema";
-import { useAppDispatch } from "@/lib/hook";
+import { useAppDispatch, useAppSelector } from "@/lib/hook";
 import { getFactoryUiMode } from "@/lib/uiModePreference";
 import { TALLY_UI_ENABLED } from "@/config/features";
 import { useActiveBranding } from "@/features/whitelabel/hooks/useActiveBranding";
 import { Button } from "@/components/ui/button";
 import { safeProductionReturnPath } from "@/lib/productionOrderLink";
 import { accessScope, scopeHome } from "../accessScope";
+import { invitationReturnPath } from "../invitationContinuation";
 
 export function LoginForm() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const revision = useAppSelector((state) => state.auth.sessionRevision);
   const { displayName, logoUrl } = useActiveBranding();
   const [login, { isLoading, error }] = useLoginMutation();
   const [sendLoginOtp, { isLoading: isSendingOtp }] = useSendLoginOtpMutation();
@@ -56,24 +58,23 @@ export function LoginForm() {
         otp: values.otp || undefined,
       }).unwrap();
 
-      dispatch(
-        setCredentials({
-          token: response.token,
-          user: response.user ?? null,
-        })
-      );
+      if (!await dispatch(replaceSession(response, revision))) {
+        toast.error("Your session changed in another tab. Please try again.");
+        return;
+      }
 
+      const invitationReturn = invitationReturnPath(new URLSearchParams(window.location.search).get("next"));
       const productionReturn = accessScope(response.user) !== "factory"
         ? undefined
         : safeProductionReturnPath(new URLSearchParams(window.location.search).get("next"));
-      const landingRoute =
+      const landingRoute = invitationReturn ?? (
         accessScope(response.user) === "factory" && response.user?.organizationStatus === "PENDING_APPROVAL"
           ? "/registration-pending"
           : accessScope(response.user) !== "factory"
         ? scopeHome(response.user)
         : productionReturn ?? (TALLY_UI_ENABLED && getFactoryUiMode(response.user ?? null) === "tally"
           ? "/gateway"
-          : "/dashboard");
+          : "/dashboard"));
       router.push(landingRoute);
     } catch (caughtError) {
       if (isLoginOtpRequired(caughtError)) {
@@ -247,7 +248,12 @@ export function LoginForm() {
 
           <p className="mt-3 text-center text-sm text-slate-500">
             New to {displayName}?{" "}
-            <Link href="/signup" className="font-medium text-blue-600">
+            <Link href="/signup" onClick={(event) => {
+              if (invitationReturnPath(new URLSearchParams(window.location.search).get("next"))) {
+                event.preventDefault();
+                router.push("/signup?next=%2Faccept-membership");
+              }
+            }} className="font-medium text-blue-600">
               Create organization
             </Link>
           </p>

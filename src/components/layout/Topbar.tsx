@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { startFactoryWalkthrough } from "@/components/help/FactoryWalkthrough";
-import { logout } from "@/features/auth/authSlice";
+import { endSession } from "@/features/auth/sessionTransitions";
 import { useGetDashboardSummaryQuery } from "@/features/dashboard/api/dashboardApi";
 import { canAccessNavigationItem, navigationItems } from "@/config/navigation";
 import {
@@ -39,6 +39,7 @@ import { useAppDispatch, useAppSelector } from "@/lib/hook";
 import { cn } from "@/lib/utils";
 import { useBranding } from "@/features/whitelabel/components/BrandingProvider";
 import { accessScope } from "@/features/auth/accessScope";
+import { CompanySwitcher } from "@/features/auth/components/CompanySwitcher";
 
 type TopbarProps = {
   onMenuClick: () => void;
@@ -116,9 +117,8 @@ export function Topbar({ onMenuClick, uiMode = "modern" }: TopbarProps) {
     (notification) => notification.tone !== "good"
   ).length;
 
-  function handleLogout() {
-    dispatch(logout());
-    router.replace("/login");
+  async function handleLogout() {
+    if (await dispatch(endSession())) router.replace("/login");
   }
 
   function navigateTo(href: string) {
@@ -197,6 +197,7 @@ export function Topbar({ onMenuClick, uiMode = "modern" }: TopbarProps) {
       </div>
 
       <div className="flex items-center gap-3">
+        <CompanySwitcher />
         <button
           type="button"
           onClick={() => setSearchOpen((current) => !current)}

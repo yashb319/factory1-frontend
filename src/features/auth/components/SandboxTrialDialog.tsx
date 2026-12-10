@@ -15,8 +15,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { AppForm, FormActions, TextField } from "@/components/forms";
-import { useAppDispatch } from "@/lib/hook";
-import { setCredentials } from "../authSlice";
+import { useAppDispatch, useAppSelector } from "@/lib/hook";
+import { replaceSession } from "../sessionTransitions";
 import { useSandboxSignupMutation } from "../authApi";
 import {
   sandboxTrialSchema,
@@ -34,6 +34,7 @@ export function SandboxTrialDialog({
 }: SandboxTrialDialogProps) {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const revision = useAppSelector((state) => state.auth.sessionRevision);
   const [sandboxSignup, { isLoading }] = useSandboxSignupMutation();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const form = useForm<SandboxTrialFormValues>({
@@ -55,7 +56,9 @@ export function SandboxTrialDialog({
         email: values.email.trim().toLowerCase(),
       }).unwrap();
 
-      dispatch(setCredentials({ token: response.token, user: response.user }));
+      if (!await dispatch(replaceSession(response, revision))) {
+        throw new Error("Your session changed in another tab. Please try again.");
+      }
       onOpenChange(false);
       router.push("/dashboard");
     } catch (error) {

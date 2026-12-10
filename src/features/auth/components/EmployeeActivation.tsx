@@ -10,13 +10,15 @@ import { PasswordRequirementsList } from "@/components/forms";
 import { isPasswordPolicyValid, passwordPolicyDescription } from "@/lib/passwordPolicy";
 import { getErrorMessage } from "@/lib/apiError";
 import { useActivateEmployeeMutation } from "../authApi";
-import { setCredentials } from "../authSlice";
-import { useAppDispatch } from "@/lib/hook";
+import { replaceSession } from "../sessionTransitions";
+import { useAppDispatch, useAppSelector } from "@/lib/hook";
+import { savePendingInvitation } from "../invitationContinuation";
 
 export function EmployeeActivation() {
   const params = useSearchParams();
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const revision = useAppSelector((state) => state.auth.sessionRevision);
   const passwordRequirementsId = useId();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -36,10 +38,18 @@ export function EmployeeActivation() {
     }
     try {
       const response = await activate({ token, password }).unwrap();
-      dispatch(setCredentials({ token: response.token, user: response.user }));
+      if (!await dispatch(replaceSession(response, revision))) {
+        toast.error("Your account was activated, but your session changed in another tab. Sign in to continue.");
+        return;
+      }
       toast.success("Your employee account is active.");
       router.replace("/dashboard");
     } catch (error) {
+      if (getErrorMessage(error, "") === "INVITATION_LOGIN_REQUIRED") {
+        savePendingInvitation({ token, employee: true });
+        router.replace("/login?next=%2Faccept-membership");
+        return;
+      }
       toast.error(
         getErrorMessage(error, "This activation link is invalid or has expired.")
       );

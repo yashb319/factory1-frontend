@@ -7,7 +7,7 @@ import { FloatingAssistant } from "@/features/ai/components/FloatingAssistant";
 import { FeatureGate } from "@/features/organization-features/components/FeatureGate";
 import { type AppShortcut, visibleShortcuts } from "@/config/shortcuts";
 import { useAppDispatch, useAppSelector } from "@/lib/hook";
-import { logout } from "@/features/auth/authSlice";
+import { endSession } from "@/features/auth/sessionTransitions";
 import type { UserRole } from "@/features/auth/types";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
@@ -24,6 +24,7 @@ import { isFeatureEnabled } from "@/config/featureGating";
 import { useGetOrganizationFeaturesQuery } from "@/features/organization-features/api/organizationFeaturesApi";
 import { accessScope } from "@/features/auth/accessScope";
 import { ControlPlaneShell } from "./ControlPlaneShell";
+import { CompanySwitcher } from "@/features/auth/components/CompanySwitcher";
 import {
   type FactoryUiMode,
   getFactoryUiMode,
@@ -278,6 +279,7 @@ function FactoryAppShell({ children }: Props) {
               : "lg:pl-64"
         )}
       >
+        {tallyMode ? <div className="fixed left-2 top-1 z-50"><CompanySwitcher /></div> : null}
         {!tallyMode ? (
           <Topbar
             onMenuClick={() => setMobileSidebarOpen(true)}
@@ -301,8 +303,7 @@ function FactoryAppShell({ children }: Props) {
               user={user}
               onNavigate={router.push}
               onLogout={() => {
-                dispatch(logout());
-                router.push("/login");
+                void dispatch(endSession()).then((ended) => { if (ended) router.push("/login"); });
               }}
             />
           ) : (

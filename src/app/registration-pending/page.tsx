@@ -29,8 +29,9 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAppDispatch, useAppSelector } from "@/lib/hook";
-import { logout } from "@/features/auth/authSlice";
+import { endSession } from "@/features/auth/sessionTransitions";
 import { useSubmitEarlyRegistrationQuestionnaireMutation } from "@/features/auth/authApi";
+import { CompanySwitcher } from "@/features/auth/components/CompanySwitcher";
 
 const FEATURE_HIGHLIGHTS = [
   {
@@ -140,9 +141,8 @@ export default function RegistrationPendingPage() {
     );
   }
 
-  function logoutUser() {
-    dispatch(logout());
-    router.replace("/login");
+  async function logoutUser() {
+    if (await dispatch(endSession())) router.replace("/login");
   }
 
   if (!token) {
@@ -163,10 +163,13 @@ export default function RegistrationPendingPage() {
             </div>
           </Link>
 
-          <Button type="button" variant="outline" onClick={logoutUser}>
-            <LogOut size={16} />
-            Logout
-          </Button>
+          <div className="flex items-center gap-3">
+            <CompanySwitcher />
+            <Button type="button" variant="outline" onClick={logoutUser}>
+              <LogOut size={16} />
+              Logout
+            </Button>
+          </div>
         </div>
       </header>
 

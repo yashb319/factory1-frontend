@@ -17,13 +17,13 @@ import {
   TextField,
 } from "@/components/forms";
 import { Button } from "@/components/ui/button";
-import { setCredentials } from "../authSlice";
+import { replaceSession } from "../sessionTransitions";
 import {
   useSendSignupOtpMutation,
   useSignupOrganizationMutation,
 } from "../authApi";
 import { signupSchema, type SignupFormValues } from "../schemas/signup.schema";
-import { useAppDispatch } from "@/lib/hook";
+import { useAppDispatch, useAppSelector } from "@/lib/hook";
 import { stateNameFromGstNumber } from "@/lib/gstState";
 import { LocationSuggestionHint } from "@/components/forms/LocationSuggestionHint";
 import {
@@ -35,12 +35,14 @@ import { useBranding } from "@/features/whitelabel/components/BrandingProvider";
 import { useValidatePublicPartnerCodeQuery } from "@/features/whitelabel/api/whitelabelApi";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { getErrorMessage } from "@/lib/apiError";
+import { invitationReturnPath } from "../invitationContinuation";
 
 const PARTNER_CODE_MIN_LOOKUP_LENGTH = 3;
 
 export function SignupForm() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const revision = useAppSelector((state) => state.auth.sessionRevision);
   const { displayName, logoUrl } = useBranding();
   const [otpSentTo, setOtpSentTo] = useState<string | null>(null);
   const [sendSignupOtp, { isLoading: isSendingOtp }] =
@@ -190,17 +192,16 @@ export function SignupForm() {
       otp: values.otp,
     }).unwrap();
 
-    dispatch(
-      setCredentials({
-        token: response.token,
-        user: response.user ?? null,
-      })
-    );
+    if (!await dispatch(replaceSession(response, revision))) {
+      toast.error("Your account was created, but your session changed in another tab. Sign in to continue.");
+      return;
+    }
 
     router.push(
-      response.user?.organizationStatus === "PENDING_APPROVAL"
+      invitationReturnPath(new URLSearchParams(window.location.search).get("next")) ??
+      (response.user?.organizationStatus === "PENDING_APPROVAL"
         ? "/registration-pending"
-        : "/dashboard"
+        : "/dashboard")
     );
   }
 
@@ -404,7 +405,12 @@ export function SignupForm() {
 
         <p className="mt-6 text-center text-sm text-slate-500">
           Already have an account?{" "}
-          <Link href="/login" className="font-medium text-blue-600">
+          <Link href="/login" onClick={(event) => {
+            if (invitationReturnPath(new URLSearchParams(window.location.search).get("next"))) {
+              event.preventDefault();
+              router.push("/login?next=%2Faccept-membership");
+            }
+          }} className="font-medium text-blue-600">
             Login
           </Link>
         </p>

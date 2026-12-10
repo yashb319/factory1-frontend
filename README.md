@@ -20,6 +20,12 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Company memberships
+
+Deploy this UI together with the matching membership backend; older backends do not provide the company list or invitation endpoints. Owners and admins can invite an email and role from Organization Settings. The recipient signs in with the invited email, accepts the link, then explicitly switches company. Signing up creates a separate organization; it is not an account-only registration. Existing employee invitations retain their password-activation flow for new accounts and direct existing accounts to sign in before acceptance.
+
+The switcher appears for active users with multiple accessible companies, including on the pending-approval screen. Company switching requires a browser with Web Locks support so concurrent tabs cannot overwrite a newer session. Switching replaces the scoped bearer token and clears tenant-owned caches and drafts; the backend remains responsible for live membership and role authorization. Invitation continuation is limited to the local acceptance route and keeps the token in tab-scoped storage while signing in.
+
 ## Production workflows and BOMs
 
 Production edits create a new draft version; publishing is a separate action. Archiving removes a workflow or BOM from new selections while preserving order history. New production orders require an explicit active, published BOM for their product. Eligible legacy orders may receive a one-time, explicitly confirmed BOM selection with a required reason, for future output only: earlier output remains BOM-unknown and historical material estimates remain incomplete. Completed, partially completed, or cancelled legacy orders are terminal and cannot be rebound, and actual consumption history is unchanged. Analytics warns when material-estimate completeness is missing or incomplete and reports the count of legacy orders with positive completed output excluded from estimates when available. The legacy `/products` flow is untouched.
